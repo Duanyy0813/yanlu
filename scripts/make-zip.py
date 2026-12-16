@@ -19,7 +19,10 @@ def main():
         dirs.sort(); names.sort()
         for n in names:
             p = os.path.join(base, n)
-            files.append((p, "言录-win-x64/" + os.path.relpath(p, SRC).replace(os.sep, "/")))
+            rel = os.path.relpath(p, SRC).replace(os.sep, "/")
+            if rel.startswith("resources/app/docs/evidence/sha256-") or rel == "resources/app/docs/SHA256SUMS.txt":
+                continue  # zip 自身校验和与发布资产 SHA256SUMS.txt 一起发布，不放进 zip 内部，避免自引用
+            files.append((p, "言录-win-x64/" + rel))
     total = sum(os.path.getsize(p) for p, _ in files)
     print("files=%d total=%.0fMB -> %s" % (len(files), total / 1048576, OUT), flush=True)
     t0 = time.time(); done = 0

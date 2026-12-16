@@ -100,7 +100,7 @@ src/
 ├─ preload/preload.js          window.yanlu 白名单 API + 事件订阅
 └─ renderer/
    ├─ index.html               shell + CSP
-   ├─ styles.css               暖纸 / 墨绿设计系统（429 行）
+    ├─ styles.css               暖纸 / 墨绿设计系统（437 行）
    ├─ app.js                   SPA：home / recording / processing / meeting / voices / settings
    └─ mock.js                  浏览器预览 Mock（无 window.yanlu 时启用）
 ```
@@ -127,10 +127,10 @@ sequenceDiagram
     M->>S: feed(samples)
     S->>E: vad.acceptWaveform(512) → 语音段
     S->>E: online.acceptWaveform → decode → partial
-    S-->>R: partial（即时字幕）/ level（波形）
+    S-->>R: partial（即时字幕，带 gen、startMs）/ level（波形）
     S->>E: recognize(seg) + embed(seg)  [异步队列]
     S->>T: addSegment({embedding, duration})
-    S-->>R: live {turns, speakers, durationMs}
+    S-->>R: live {turns, speakers, segments, reason, gen?, durationMs}
   end
   U->>R: 结束会议
   R->>M: yanlu.stopSession()
@@ -161,20 +161,22 @@ sequenceDiagram
 
 speakers[].centroid 只落盘在本机会议 JSON 中；转发到渲染层前由 publicMeeting() / attachSession() 剥离（体积与隐私）。
 
-渲染层 S 状态：{ view, settings, info, meetings, meeting, voices, rec, proc, transcriptOpen, busy }，setView(v) → render() 全量重绘当前视图；所有点击用 document 级事件委托 [data-act] 分发。
+渲染层 S 状态：{ view, settings, info, meetings, meeting, voices, rec, proc, transcriptOpen, busy }。home / meeting / voices / settings / processing 等视图由 setView(v) → render() 重绘；**录制页只在进入时全量渲染一次**，之后 partial / live / level 事件走增量函数 paintRecording()，不再整页 innerHTML 重建（v1.0.4，见 §6.6）。所有点击用 document 级事件委托 [data-act] 分发。
 
 ### 5.3 事件协议（主 → 渲染）
 
 | type | 触发 | 载荷 |
 |---|---|---|
-| partial | 流式识别有变化（≥120 ms） | {text, startMs} |
-| live | 新句完成 + 声纹归簇 / 改名 / 合并 | {turns, speakers, durationMs} |
+| partial | 流式识别有变化（≥120 ms） | {meetingId, text, startMs, gen} — gen 是当前句的代次，startMs 锚定句首 |
+| live | 新句完成 + 声纹归簇 / 改名 / 合并 | {meetingId, turns, speakers, segments, reason: "segment" / "rename" / "merge", gen?, durationMs} — turns 是按发言人归并后的轮次（纪要/导出用）；segments 是按 VAD 段的稳定列表 {id, speakerId, startMs, endMs, text}（录制页逐段显示用）；gen 仅 segment 时携带 |
 | level | 每 100 ms | 0–1 的峰值电平（驱动波形） |
 | stage | 会末四步 | {id: finalize|diarize|summarize|export, label, state: active|done, …} |
 | done | 收尾完成 | {meeting} |
 | error | 单句识别失败 / 收尾失败 | {message} |
 | import-progress | 导入 WAV 模拟 | {index, total, percent} |
 | menu | 应用菜单「开始录音」 | {action:'record'} |
+
+**v1.0.4 录制页显示不变量**：一个 VAD 段 = 一个稳定行（data-row=段 id）；partial 只对应唯一灰色预览节点 #rec-partial；live 到达时只把「同一 gen」的预览原地转正，旧行不重建、不重排。上一句的离线解码可能晚于下一句 partial 到达：前端比较 gen，迟到的 live 只更新/转正它自己那一代的行，不会清掉下一句的预览。最终会议对象仍只保存归并后的 turns，segments 仅存在于 live 事件与 UI 状态。
 
 ## 6. 核心实现
 
@@ -341,14 +343,14 @@ data/
 - webContents.setWindowOpenHandler 拒绝新窗口；外链用 shell.openPath（仅本地路径）。
 - 单实例锁（app.requestSingleInstanceLock()），二次启动聚焦已有窗口。
 
-### 6.6 渲染层（app.js 944 行 / styles.css 429 行）
+### 6.6 渲染层（app.js 1195 行 / styles.css 437 行）
 
 六个视图：
 
 | 视图 | 内容 |
 |---|---|
 | home | 印章 Logo + 主张 + 三张入口卡（开始录音 / 导入音频 / 载入示例会议）+「如何使用」三步 |
-| recording | 计时徽标、46 根波形条（level 驱动）、实时字幕（partial 斜体预览 + 已完成 turns）、右侧发言人色卡（占比条、时长、改名/合并） |
+| recording | 计时徽标、46 根波形条（level 驱动）、实时字幕（唯一的灰色预览 #rec-partial + 已完成 segments 稳定行）、右侧发言人色卡（占比条、时长、改名/合并）。**v1.0.4 起只做增量更新**：已上屏行节点只复用；预览原地转正；计时、侧栏、计数局部刷新；靠底才自动滚动 |
 | processing | 四步清单：转写收尾 → 声纹校准 → 生成纪要 → 整理文档，stage 事件驱动 done/active；展示统计与「正在整理」动效 |
 | meeting | 报告式纪要：摘要、要点、决议、行动项表（负责人头像、截止、可循环切换状态）、待跟进、可折叠逐字稿；右栏参会成员、会议信息、导出按钮、重新生成、登记声纹 |
 | voices | 声纹库卡片（头像、姓名、样本数、时长），改名 / 删除 / 查看相关会议；空状态引导 |
@@ -358,24 +360,37 @@ data/
 
 **浏览器预览**：mock.js 在 window.yanlu 不存在时注入同名 Mock（内嵌示例会议与声纹库、脚本化录音四阶段、脚本化导入）；?view=meeting|recording|processing|voices|settings|home 可直接打开指定页面，&step=2 可固定整理进度——用于在真实 Chromium（Edge）里对界面截图，见 tests/preview-server.js。
 
+**v1.0.4 增量渲染（为什么文字不再抖）**：
+
+- 旧实现：handleEvent 每收到 partial（约 120 ms 一次）或 live 就 setView / render，重建整页 innerHTML；每行 .turn 带 fadeUp 入场动画。于是已经显示的旧行也被销毁重挂、重播淡入上浮，滚动被重置，看起来就是文字抖动/重排。
+- 数据结构：S.rec 增加 rows（来自 live.segments）、partial、partialGen、partialStartMs；最终 turns 仍照常保留。行 HTML：.turn data-row="段 id" 内含头像/姓名/时间/文本；预览是 .turn.partial#rec-partial；变量 rowSpeaker(r,id)、turnRowHTML、partialRowHTML、turnsHTML。
+- paintTranscript(tr, r)：按 data-row 复用已有节点（缺失才 createTurnRow），移除过期节点，新行插在 #rec-partial 之前；若同一代预览 p 存在且有新段完成，则把 p **原地** removeClass("partial")、removeAttribute("id")、addClass("settled") 并用 final 文本 applyTurnRow——节点身份不变，所以不重播动画、不换位置。之后按需创建/更新/移除下一个预览。
+- applyTurnRow(el,t,r) 只在字段变化时写 DOM（头像色/姓名/时长/时间/文本）；setRecClock(ms) 只改 #rec-clock.firstChild.nodeValue；paintSpeakerSidebar(r) 按 data-spk 复用 .spk-row，就地更新姓名、头像、占比条与时长（缺则创建，多余则删除）；paintRecordingCounts(r) 更新已识别句数/发言人数；rename/merge 回调拿到 segments 后只调 paintRecording()，不退出录音页。
+- partial 事件：更新 S.rec.partial 与 partialGen（ev.gen）、partialStartMs（ev.startMs；同一句只锚定一次，句首时间不再随每次返回跳动）；paintRecording(true) 只更新预览文本。
+- live 事件：更新 turns / speakers / rows；若 reason 为 rename/merge 则保留预览；否则当 ev.gen == null 或等于当前 partialGen 时清空预览与 partialStartMs。乱序 gen：若 partial 已进入下一代，迟到的上一代 live 不会清掉当前预览，新段仍按 startMs 插到正确位置。
+- CSS：.transcript 关闭 scroll-behavior:smooth 与 overflow-anchor；.turn.partial .turn-text 灰色 #8A938C、常规字形，.turn-name / .turn-time 同步降低对比；.turn-text/color、.turn-avatar/background-color、.turn-name/color 用 .3–.35s 过渡；.turn.settled .turn-text 用 settleInk（仅颜色从灰过渡到墨色）——不改变布局，所以不跳动。
+- 滚动：paintRecording 先算 nearBottom = scrollHeight - scrollTop - clientHeight < 140，只有本来就在底部时才跟到最新；用户向上回看时不打扰。
+- 回归测试：tests/renderer-smoke.js 第 9 节 18 项断言（节点引用不变、时间不跳、预览原地增长、gen 乱序、rename 局部更新、CSS 规则、无 JS 错误），详见 §7。
+
 ## 7. 验证结果
 
 | 测试 | 内容 | 结果 |
 |---|---|---|
 | `tests/unit.js` | WAV 读写/重采样、26 段声纹聚类与声纹库匹配、改名/合并、本地纪要、Markdown/docx、存储 | **33/33 通过** |
 | `tests/e2e-demo.js` | 真实模型跑 127.8 s 三人会议语料（meeting-demo.wav），全链路：VAD → 流式 → 离线精修 → 声纹 → 纪要 → 导出 | **3 人 / 14 轮次 / 26 段归属 26/26 正确**；本地纪要 4 决议 + 4 行动项；feed ≈16–32 s；生成 test-fixtures/e2e-out/{meeting.json,meeting.md,会议纪要.docx} |
-| `tests/renderer-smoke.js` | jsdom 加载真实 app.js + mock.js | **34/34 通过**（原 27 项 + v1.0.3 新增 7 项新建会议弹窗回归） |
-| `tests/startup-smoke.js` | mock Electron 加载真实 main.js：whenReady → 建窗口 → IPC → demo → 导出 | **19/19 通过**（28 个 IPC handler，version 1.0.3） |
+| `tests/renderer-smoke.js` | jsdom 加载真实 app.js + mock.js | **52/52 通过**（原 27 项 + v1.0.3 的 7 项弹窗回归 + v1.0.4 新增 18 项录制页转写稳定性） |
+| `tests/startup-smoke.js` | mock Electron 加载真实 main.js：whenReady → 建窗口 → IPC → demo → 导出 | **19/19 通过**（28 个 IPC handler，version 1.0.4） |
 | `tests/e2e-real.js` | 真实公开会议音频 AISHELL-4 test `L_R004S03C01` 0–180 s | **3 位主要发言人正确分开，4 簇 / 13 轮 / 29 段，覆盖 95.9%，近似 DER 8.2%**；详见 docs/real-meeting-test.md |
 | 界面截图 | Edge 打开 preview-server.js 真实 Chromium 渲染 | docs/screenshots/00…07，2560×1380 |
 | 真实桌面启动（v1.0.2） | 资源管理器启动 → SmartScreen 点「运行」→ 主窗口；带旧 marker 第二次再启动 | 成功；docs/screenshots/10–12，docs/evidence/ |
 | **真实桌面录音（v1.0.3）** | 新建会议弹窗 + 麦克风设备列表；系统声音回环录音；麦克风采集启动；设置页权限状态 | **系统声音：录音页 + 波形 + 实时字幕成功**（00:02）；麦克风：两种设备均成功启动采集、`permission-request` 允许、无权限报错，但本机未拾到声学信号；docs/screenshots/13–19，docs/evidence/yanlu-v1.0.3.log |
+| **真实桌面录制（v1.0.4）** | 从资源管理器启动 v1.0.4 → 新建会议 → 系统声音 → 播放 16 秒测试音频 → 观察逐句上屏 → 放弃记录 | **成功进入录音页并实时出字**：界面逐句显示 5 条已完成行、4 位发言人、时长占比（9s 38%、7s 30%、2s 10%、5s 23%）；节点稳定/原地转正；放弃后未落盘；关闭 exit 0。回环混入本机其它音频，已放弃并删除敏感截图，仅保留 21/22/25；详见 docs/troubleshooting.md §3.1 |
 
 **验证边界（如实说明）**：
 
 - ✅ 核心引擎、会话、声纹、纪要、导出：在 Node 中用**真实模型**完整跑通；
-- ✅ 渲染层：jsdom（真实 app.js，34 项）+ Edge（真实 Chromium，2560×1380）逐页渲染截图；
-- ✅ 真实桌面：v1.0.2 启动（SmartScreen → 主窗口 → 第二次启动 → 示例会议）；v1.0.3 新建会议、设备枚举与选择、**系统声音回环录音 + 实时字幕**、麦克风采集启动、设置页权限「已允许」；
+- ✅ 渲染层：jsdom（真实 app.js，52 项，含 18 项稳定性回归）+ Edge（真实 Chromium，2560×1380）逐页渲染截图；
+- ✅ 真实桌面：v1.0.2 启动（SmartScreen → 主窗口 → 第二次启动 → 示例会议）；v1.0.3 新建会议、设备枚举与选择、**系统声音回环录音 + 实时字幕**、麦克风采集启动、设置页权限「已允许」；v1.0.4 系统声音录制、逐句稳定上屏（5 句/4 位/时长占比正常）、放弃不落盘；
 - ⚠️ 仍未在真实窗口逐项点过：保存对话框、导出按钮、「打开系统设置」按钮、真实云端 LLM 生成、真实声学麦克风拾音（本机默认蓝牙耳机无声，换阵列并试播后也未见信号——设备/输出路由问题）；这些路径由单元测试、jsdom 冒烟、startup-smoke、真实 Chromium 预览与核心 e2e 覆盖。
 - ⚠️ 在 DSH 的受管终端里直接拉起的 Electron 进程会被宿主沙箱在约 5.7 s 后以 mojo `0x5` 杀死；从桌面资源管理器启动可以常驻（已实测）。
 
@@ -417,8 +432,8 @@ data/
 | src/main/core/storage.js | 123 | defaultSettings:19 · saveMeeting:47 · listMeetings:64 · registerVoice:95 |
 | src/main/core/wav.js | 103 | parseWav:4 · resample:64 · writeWav:79 |
 | src/preload/preload.js | 58 | window.yanlu 白名单 |
-| src/renderer/app.js | 944 | 六视图 + 事件委托 + 采集 + 状态机 |
-| src/renderer/styles.css | 429 | 暖纸 / 墨绿 / 赤陶设计系统 |
+| src/renderer/app.js | 1195 | 六视图 + 事件委托 + 采集 + 状态机 + v1.0.4 录制页增量渲染 |
+| src/renderer/styles.css | 437 | 暖纸 / 墨绿 / 赤陶设计系统 + 灰字预览/颜色过渡 |
 | src/renderer/mock.js | — | 浏览器预览 Mock + 示例数据 |
 
 ## 10. 运行与验证命令

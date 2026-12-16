@@ -191,34 +191,40 @@
   function meetingSpeakerName(m, id) { const sp = (m.speakers || []).find((s) => s.id === id); return sp ? sp.name : '未知发言人'; }
   function speakerColor(m, id) { const sp = (m.speakers || []).find((s) => s.id === id); return sp ? sp.color : '#8A938C'; }
 
+  function rowSpeaker(r, speakerId) { return (r.speakers || []).find((s) => s.id === speakerId) || { name: '识别中的发言人', color: '#8A938C' }; }
+
+  // 一句已完成发言的稳定 DOM 结构：录制页的“已完成文字”只创建一次，之后只更新发言人名/颜色（改名/合并时）。
+  function turnRowHTML(t, r) {
+    const sp = rowSpeaker(r, t.speakerId);
+    return '<div class="turn" data-row="' + esc(String(t.id)) + '"><div class="turn-avatar" style="background:' + esc(sp.color) + '">' + esc(initial(sp.name)) + '</div>' +
+      '<div><div class="turn-head"><span class="turn-name" style="color:' + esc(sp.color) + '">' + esc(sp.name) + '</span><span class="turn-time">' + clock(t.startMs || 0) + '</span></div>' +
+      '<div class="turn-text">' + esc(t.text || '') + '</div></div></div>';
+  }
+  function partialRowHTML(r) {
+    return '<div class="turn partial" id="rec-partial"><div class="turn-avatar" style="background:#D8D0C0;color:#7C837A">…</div><div><div class="turn-head"><span class="turn-name">正在识别</span><span class="turn-time">' + clock(r.partialStartMs != null ? r.partialStartMs : (r.durationMs || 0)) + '</span></div><div class="turn-text">' + esc(r.partial || '') + '</div></div></div>';
+  }
+  // 录制页用“逐段稳定行”：r.rows 是后端每个已完成 VAD 段（不随合并改写）；纪要/导出仍用 r.turns。
   function turnsHTML(r, compact) {
-    const list = r.turns || [];
+    const rows = r.rows || [];
     let html = '';
-    for (const t of list) {
-      const sp = (r.speakers || []).find((s) => s.id === t.speakerId) || { name: '识别中的发言人', color: '#8A938C' };
-      html += '<div class="turn"><div class="turn-avatar" style="background:' + esc(sp.color) + '">' + esc(initial(sp.name)) + '</div>' +
-        '<div><div class="turn-head"><span class="turn-name" style="color:' + esc(sp.color) + '">' + esc(sp.name) + '</span><span class="turn-time">' + clock(t.startMs) + '</span></div>' +
-        '<div class="turn-text">' + esc(t.text) + '</div></div></div>';
-    }
-    const partial = r.partial || '';
-    if (partial) {
-      html += '<div class="turn partial"><div class="turn-avatar" style="background:#D8D0C0;color:#7C837A">…</div><div><div class="turn-head"><span class="turn-name">正在识别</span><span class="turn-time">' + clock(r.durationMs || 0) + '</span></div><div class="turn-text">' + esc(partial) + '</div></div></div>';
-    }
+    for (const t of rows) html += turnRowHTML(t, r);
+    if (r.partial) html += partialRowHTML(r);
     return html;
   }
 
+  function speakerRowHTML(sp, total) {
+    const pct = Math.round(((sp.weightMs || 0) / total) * 100);
+    return '<div class="spk-row" data-spk="' + esc(sp.id) + '">' +
+      '<div class="spk-avatar" style="background:' + esc(sp.color) + '">' + esc(initial(sp.name)) + '</div>' +
+      '<div class="spk-info"><div class="spk-name-line"><span class="spk-name">' + esc(sp.name) + '</span>' + (sp.seed ? '' : '') + '</div>' +
+      '<div class="spk-share"><i style="width:' + Math.max(3, pct) + '%;background:' + esc(sp.color) + '"></i></div>' +
+      '<div class="spk-dur">' + durText(sp.weightMs || 0) + ' · ' + pct + '%</div></div>' +
+      '<div class="spk-actions"><button class="icon-btn" data-act="rename-speaker" data-id="' + esc(sp.id) + '" title="重命名发言人">' + ic('edit') + '</button>' +
+      '<button class="icon-btn" data-act="merge-speaker" data-id="' + esc(sp.id) + '" title="把这位发言人的发言合并到其他人">' + ic('merge') + '</button></div></div>';
+  }
   function speakerBarsHTML(r) {
     const total = Math.max(1, (r.speakers || []).reduce((a, s) => a + (s.weightMs || 0), 0));
-    return (r.speakers || []).map((sp) => {
-      const pct = Math.round(((sp.weightMs || 0) / total) * 100);
-      return '<div class="spk-row" data-spk="' + esc(sp.id) + '">' +
-        '<div class="spk-avatar" style="background:' + esc(sp.color) + '">' + esc(initial(sp.name)) + '</div>' +
-        '<div class="spk-info"><div class="spk-name-line"><span class="spk-name">' + esc(sp.name) + '</span>' + (sp.seed ? '' : '') + '</div>' +
-        '<div class="spk-share"><i style="width:' + Math.max(3, pct) + '%;background:' + esc(sp.color) + '"></i></div>' +
-        '<div class="spk-dur">' + durText(sp.weightMs || 0) + ' · ' + pct + '%</div></div>' +
-        '<div class="spk-actions"><button class="icon-btn" data-act="rename-speaker" data-id="' + esc(sp.id) + '" title="重命名发言人">' + ic('edit') + '</button>' +
-        '<button class="icon-btn" data-act="merge-speaker" data-id="' + esc(sp.id) + '" title="把这位发言人的发言合并到其他人">' + ic('merge') + '</button></div></div>';
-    }).join('');
+    return (r.speakers || []).map((sp) => speakerRowHTML(sp, total)).join('');
   }
 
   function recordingView() {
@@ -229,7 +235,7 @@
     if (r.importing) {
       importBanner = '<div style="display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--ink-2);padding:9px 24px;border-bottom:1px solid var(--line-soft);background:rgba(176,132,55,.06)">' + ic('upload', 14) + '<span>正在导入音频' + (importPct != null ? ' · ' + importPct + '%' : '') + '</span><span style="flex:1;height:2px;background:var(--line-soft);border-radius:2px;overflow:hidden;max-width:180px"><i style="display:block;height:100%;width:' + (importPct || 0) + '%;background:var(--gold)"></i></span><span style="color:var(--muted)">比实时略快 · 转写与声纹同步进行</span></div>';
     }
-    const hasTurns = (r.turns || []).length > 0 || r.partial;
+    const hasTurns = (r.rows || []).length > 0 || r.partial;
     const body = hasTurns ? turnsHTML(r) : '<div class="listen-empty"><div class="rings">' + ic('mic', 26) + '</div><b>正在聆听这场会议</b><span>开始说话吧，文字会实时出现在这里。</span><span style="margin-top:8px;font-size:11px;color:var(--faint)">语音只在本机识别，音频与声纹不会上传</span></div>';
     const speakers = (r.speakers || []);
     return '<div class="view" id="rec-view"><div class="wrap-wide">' +
@@ -244,14 +250,14 @@
           '<div class="transcript" id="rec-transcript">' + body + '</div>' +
         '</div>' +
         '<div class="rec-side">' +
-          '<div class="card side-card"><h4><span>发言人与时长</span><span>' + speakers.length + ' 位</span></h4>' +
+          '<div class="card side-card"><h4><span>发言人与时长</span><span id="rec-spk-count">' + speakers.length + ' 位</span></h4>' +
             (speakers.length ? '<div class="spk-list" id="rec-spk-list">' + speakerBarsHTML(r) + '</div>' : '<div class="spk-empty">第一位发言人开口后，这里会根据声纹自动建立档案并开始计时。</div>') +
             '<div class="rec-tip" style="margin-top:16px">自动区分可能有误：点击名字可<b>改名</b>，或把两位发言人的发言<b>合并</b>。</div>' +
           '</div>' +
           '<div class="card side-card"><h4><span>本场记录</span></h4>' +
             '<div class="info-list" style="margin-top:12px">' +
-              '<div class="info-row"><dt>已经识别</dt><dd>' + (r.turns || []).length + ' 轮发言</dd></div>' +
-              '<div class="info-row"><dt>发言人</dt><dd>' + speakers.length + ' 位</dd></div>' +
+              '<div class="info-row"><dt>已经识别</dt><dd id="rec-turn-count">' + (r.rows || []).length + ' 句</dd></div>' +
+              '<div class="info-row"><dt>发言人</dt><dd id="rec-spk-info">' + speakers.length + ' 位</dd></div>' +
               '<div class="info-row"><dt>转写方式</dt><dd>本地流式 + 离线精修</dd></div>' +
             '</div>' +
             '<div style="margin-top:14px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--green)">' + ic('shield', 13) + '音频仅保存在本机</div>' +
@@ -264,14 +270,127 @@
     '</div></div>';
   }
 
-  function paintRecording() {
+  // 录制页的核心：增量 DOM 更新（v1.0.4 防抖）。
+  // 1) 已完成行按 data-row 复用，绝不整段 innerHTML 重建；
+  // 2) partial 事件只改 #rec-partial 的文本；
+  // 3) 新句完成时，把灰字 #rec-partial 节点原地“转正”（改 class/style/文本），行高不变、已有内容不移动。
+  function setRecClock(ms) {
+    const clk = $('#rec-clock'); if (!clk) return;
+    const s = clock(ms || 0);
+    const first = clk.firstChild;
+    if (first && first.nodeType === 3) { if (first.nodeValue !== s) first.nodeValue = s; }
+    else clk.innerHTML = s + '<small>已记录</small>';
+  }
+
+  function applyTurnRow(el, t, r) {
+    const sp = rowSpeaker(r, t.speakerId);
+    const av = el.querySelector('.turn-avatar');
+    if (av) { const ini = initial(sp.name); if (av.textContent !== ini) av.textContent = ini; av.style.background = sp.color; av.style.color = ''; }
+    const nm = el.querySelector('.turn-name');
+    if (nm) { if (nm.textContent !== sp.name) nm.textContent = sp.name; nm.style.color = sp.color; }
+    const tm = el.querySelector('.turn-time'); if (tm) { const s = clock(t.startMs || 0); if (tm.textContent !== s) tm.textContent = s; }
+    const tx = el.querySelector('.turn-text'); if (tx && tx.textContent !== (t.text || '')) tx.textContent = (t.text || '');
+    if (t.id != null) el.dataset.row = String(t.id);
+  }
+
+  function createTurnRow(t, r) {
+    const box = document.createElement('div');
+    box.innerHTML = turnRowHTML(t, r).trim();
+    return box.firstChild;
+  }
+
+  function paintTranscript(tr, r) {
+    const rows = r.rows || [];
+    const partial = r.partial || '';
+    if (!rows.length && !partial) {
+      if (!tr.querySelector('.listen-empty')) tr.innerHTML = recordingEmptyHTML();
+      return;
+    }
+    const empty = tr.querySelector('.listen-empty'); if (empty) empty.remove();
+    const oldNodes = Array.from(tr.children).filter((el) => el.classList && el.classList.contains('turn') && el.dataset.row);
+    const byId = new Map(oldNodes.map((el) => [el.dataset.row, el]));
+    const keys = new Set(rows.map((x) => String(x.id)));
+    for (const el of oldNodes) if (!keys.has(el.dataset.row)) el.remove();
+    const newRows = [];
+    for (const t of rows) {
+      const el = byId.get(String(t.id));
+      if (el) applyTurnRow(el, t, r);
+      else newRows.push(t);
+    }
+    let p = tr.querySelector('#rec-partial');
+    let appendRows = newRows;
+    if (p && newRows.length && !partial) {
+      // 刚刚完成的那句话：把灰色的“正在识别”行原地转正，延续同一个 DOM 节点（颜色过渡，位置不变）。
+      const promo = newRows[newRows.length - 1];
+      appendRows = newRows.slice(0, -1);
+      p.classList.remove('partial');
+      p.removeAttribute('id');
+      p.classList.add('settled');
+      applyTurnRow(p, promo, r);
+      byId.set(String(promo.id), p);
+      p = null;
+    }
+    for (const t of appendRows) {
+      const el = createTurnRow(t, r);
+      if (p) tr.insertBefore(el, p); else tr.appendChild(el);
+    }
+    p = tr.querySelector('#rec-partial');
+    if (partial) {
+      if (!p) {
+        const box = document.createElement('div');
+        box.innerHTML = partialRowHTML(r).trim();
+        p = box.firstChild;
+        tr.appendChild(p);
+      } else {
+        const tx = p.querySelector('.turn-text'); if (tx && tx.textContent !== partial) tx.textContent = partial;
+        const tm = p.querySelector('.turn-time'); const s = clock(r.partialStartMs != null ? r.partialStartMs : (r.durationMs || 0)); if (tm && tm.textContent !== s) tm.textContent = s;
+      }
+    } else if (p) p.remove();
+  }
+
+  function paintSpeakerSidebar(r) {
+    const speakers = r.speakers || [];
+    if (!speakers.length) return;
+    const total = Math.max(1, speakers.reduce((a, s) => a + (s.weightMs || 0), 0));
+    let sl = $('#rec-spk-list');
+    if (!sl) {
+      const empty = document.querySelector('#rec-view .spk-empty');
+      if (empty) { const box = document.createElement('div'); box.innerHTML = '<div class="spk-list" id="rec-spk-list">' + speakerBarsHTML(r) + '</div>'; empty.parentNode.replaceChild(box.firstChild, empty); }
+      return;
+    }
+    for (const sp of speakers) {
+      let row = null;
+      for (const el of sl.querySelectorAll('.spk-row')) if (el.getAttribute('data-spk') === String(sp.id)) { row = el; break; }
+      if (!row) {
+        const box = document.createElement('div'); box.innerHTML = speakerRowHTML(sp, total).trim(); sl.appendChild(box.firstChild);
+        continue;
+      }
+      const pct = Math.round(((sp.weightMs || 0) / total) * 100);
+      const av = row.querySelector('.spk-avatar'); if (av) { const ini = initial(sp.name); if (av.textContent !== ini) av.textContent = ini; av.style.background = sp.color; }
+      const nm = row.querySelector('.spk-name'); if (nm && nm.textContent !== sp.name) nm.textContent = sp.name;
+      const bar = row.querySelector('.spk-share i'); if (bar) { bar.style.width = Math.max(3, pct) + '%'; bar.style.background = sp.color; }
+      const dur = row.querySelector('.spk-dur'); const ds = durText(sp.weightMs || 0) + ' · ' + pct + '%'; if (dur && dur.textContent !== ds) dur.textContent = ds;
+    }
+    const ids = new Set(speakers.map((s) => String(s.id)));
+    for (const row of Array.from(sl.querySelectorAll('.spk-row'))) if (!ids.has(row.getAttribute('data-spk'))) row.remove();
+  }
+
+  function paintRecordingCounts(r) {
+    const sn = (r.speakers || []).length, tn = (r.rows || []).length;
+    const a = $('#rec-spk-count'); if (a) a.textContent = sn + ' 位';
+    const b = $('#rec-spk-info'); if (b) b.textContent = sn + ' 位';
+    const c = $('#rec-turn-count'); if (c) c.textContent = tn + ' 句';
+  }
+
+  // light=true：仅正在识别的灰字变化（partial 事件），不触碰侧栏与计数，也不重建任何已完成行。
+  function paintRecording(light) {
     if (S.view !== 'recording' || !S.rec) return;
     const tr = $('#rec-transcript'); if (!tr) return;
-    const nearBottom = tr.scrollHeight - tr.scrollTop - tr.clientHeight < 120;
-    tr.innerHTML = (S.rec.turns || []).length || S.rec.partial ? turnsHTML(S.rec) : recordingEmptyHTML();
+    const nearBottom = tr.scrollHeight - tr.scrollTop - tr.clientHeight < 140;
+    paintTranscript(tr, S.rec);
+    if (!light) { paintSpeakerSidebar(S.rec); paintRecordingCounts(S.rec); }
+    setRecClock(S.rec.durationMs || 0);
     if (nearBottom) tr.scrollTop = tr.scrollHeight;
-    const sl = $('#rec-spk-list'); if (sl) sl.innerHTML = speakerBarsHTML(S.rec);
-    const clk = $('#rec-clock'); if (clk) clk.innerHTML = clock(S.rec.durationMs || 0) + '<small>已记录</small>';
   }
   function recordingEmptyHTML() { return '<div class="listen-empty"><div class="rings">' + ic('mic', 26) + '</div><b>正在聆听这场会议</b><span>开始说话吧，文字会实时出现在这里。</span><span style="margin-top:8px;font-size:11px;color:var(--faint)">语音只在本机识别，音频与声纹不会上传</span></div>'; }
 
@@ -294,7 +413,7 @@
     clockTimer = setInterval(() => {
       if (S.view === 'recording' && S.rec) {
         S.rec.durationMs = Math.max(0, Date.now() - (S.rec.startedAt || Date.now()));
-        const clk = $('#rec-clock'); if (clk) clk.innerHTML = clock(S.rec.durationMs) + '<small>已记录</small>';
+        setRecClock(S.rec.durationMs);
       }
     }, 500);
   }
@@ -391,7 +510,7 @@
     let meta;
     try { meta = await Y.startSession({ title: title || '', source }); }
     catch (e) { toast('无法开始录音：' + (e.message || e), 'error'); return; }
-    S.rec = { meetingId: meta.meetingId, title: title || '', source, deviceId: deviceId || 'default', startedAt: Date.now(), durationMs: 0, speakers: [], turns: [], partial: '', importing: false, importProgress: null, capture: null };
+    S.rec = { meetingId: meta.meetingId, title: title || '', source, deviceId: deviceId || 'default', startedAt: Date.now(), durationMs: 0, speakers: [], turns: [], rows: [], partial: '', partialGen: null, partialStartMs: null, importing: false, importProgress: null, capture: null };
     setView('recording');
     startClock();
     try { await startCapture(source, deviceId); }
@@ -622,7 +741,7 @@
     const r = S.rec; if (!r) return;
     const sp = spkById(id); if (!sp) return;
     openModal('<h3>修改发言人姓名</h3><p>为这位发言人起一个名字，之后本场所有发言都会同步更新。</p><input class="input" id="m-name" maxlength="24" value="' + esc(sp.name) + '" placeholder="例如：林知夏" /><div class="modal-actions"><button class="btn btn-outline" data-mclose="1">取消</button><button class="btn btn-primary" id="m-ok">保存</button></div>');
-    const ok = async () => { const v = $('#m-name').value.trim(); if (!v) return; closeModal(); try { const res = await Y.renameSpeaker(id, v); if (res) { r.speakers = res.speakers; r.turns = res.turns; } render(); } catch (e) { toast('改名失败：' + (e.message || e), 'error'); } };
+    const ok = async () => { const v = $('#m-name').value.trim(); if (!v) return; closeModal(); try { const res = await Y.renameSpeaker(id, v); if (res) { r.speakers = res.speakers; r.turns = res.turns; if (res.segments) r.rows = res.segments; } if (S.view === 'recording') paintRecording(); else render(); } catch (e) { toast('改名失败：' + (e.message || e), 'error'); } };
     $('#m-ok').onclick = ok;
     $('#m-name').onkeydown = (e) => { if (e.key === 'Enter') ok(); };
   }
@@ -632,7 +751,7 @@
     const others = (r.speakers || []).filter((s) => s.id !== id);
     if (!others.length) { toast('目前只有一位发言人，无需合并'); return; }
     openModal('<h3>合并发言人</h3><p>把 <b>' + esc(sp.name) + '</b> 的发言合并到另一位发言人。合并后两位的发言会归到一起，时长也会相加。</p><div class="merge-list">' + others.map((o) => '<button class="merge-opt" data-merge="' + esc(o.id) + '"><span class="owner-dot" style="' + 'background:' + esc(o.color) + '">' + esc(initial(o.name)) + '</span><span>' + esc(o.name) + '</span></button>').join('') + '</div><div class="modal-actions"><button class="btn btn-outline" data-mclose="1">取消</button></div>');
-    $$('#modal-root [data-merge]').forEach((b) => { b.onclick = async () => { const target = b.getAttribute('data-merge'); closeModal(); try { const res = await Y.mergeSpeakers(id, target); if (res) { r.speakers = res.speakers; r.turns = res.turns; } render(); toast('已合并到 ' + (spkById(target) || {}).name); } catch (e) { toast('合并失败：' + (e.message || e), 'error'); } }; });
+    $$('#modal-root [data-merge]').forEach((b) => { b.onclick = async () => { const target = b.getAttribute('data-merge'); closeModal(); try { const res = await Y.mergeSpeakers(id, target); if (res) { r.speakers = res.speakers; r.turns = res.turns; if (res.segments) r.rows = res.segments; } if (S.view === 'recording') paintRecording(); else render(); toast('已合并到 ' + (spkById(target) || {}).name); } catch (e) { toast('合并失败：' + (e.message || e), 'error'); } }; });
   }
 
   // 会议纪要页：登记声纹
@@ -885,11 +1004,26 @@
     if (!ev || !ev.type) return;
     switch (ev.type) {
       case 'partial':
-        if (S.rec && S.rec.meetingId === ev.meetingId) { S.rec.partial = ev.text || ''; paintRecording(); }
+        if (S.rec && S.rec.meetingId === ev.meetingId) {
+          const prevGen = S.rec.partialGen;
+          S.rec.partial = ev.text || '';
+          if (ev.gen != null) S.rec.partialGen = ev.gen;
+          // 灰字行的时间固定为这句话开口的时间（不随当前录音时长跳动）；新一句开始才换时间。
+          if (ev.startMs != null) S.rec.partialStartMs = ev.startMs;
+          else if (ev.gen != null && prevGen != null && ev.gen !== prevGen) S.rec.partialStartMs = null;
+          paintRecording(true);
+        }
         break;
       case 'live':
         if (S.rec && S.rec.meetingId === ev.meetingId) {
           S.rec.turns = ev.turns || []; S.rec.speakers = ev.speakers || [];
+          // 录制页的稳定展示单元：后端逐 VAD 段给出 segments；已上屏的行不会因后续结果而改写。
+          if (Array.isArray(ev.segments)) S.rec.rows = ev.segments.filter((x) => x && x.text).map((x) => ({ id: x.id, speakerId: x.speakerId, startMs: x.startMs, endMs: x.endMs, text: x.text }));
+          else if (!S.rec.rows || !S.rec.rows.length) S.rec.rows = (S.rec.turns || []).map((t) => ({ id: t.id, speakerId: t.speakerId, startMs: t.startMs, endMs: t.endMs, text: t.text }));
+          // 仅当屏幕上这条灰字就是刚完成的这句时，才清掉它并让该节点原地转正；
+          // 若离线解码期间下一句的流式字幕已经上屏（代号不同），保留它，新完成的行插在它前面。
+          const samePartial = ev.gen == null || S.rec.partialGen == null || ev.gen === S.rec.partialGen;
+          if (ev.reason !== 'rename' && ev.reason !== 'merge' && samePartial) { S.rec.partial = ''; S.rec.partialGen = null; S.rec.partialStartMs = null; }
           if (ev.durationMs) S.rec.durationMs = ev.durationMs;
           if (S.view === 'recording') paintRecording();
         }
@@ -944,7 +1078,7 @@
       const res = await Y.importAudio();
       if (!res || !res.started) return;
       // 主进程已开始导入：本地建立录音态以接收 live/partial 事件。meetingId 从未知开始，用任意匹配策略：
-      if (res.meetingId) S.rec = { meetingId: res.meetingId, title: (res.file || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), source: 'file', startedAt: Date.now(), durationMs: 0, speakers: [], turns: [], partial: '', importing: true, importProgress: 0, capture: null };
+      if (res.meetingId) S.rec = { meetingId: res.meetingId, title: (res.file || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), source: 'file', startedAt: Date.now(), durationMs: 0, speakers: [], turns: [], rows: [], partial: '', partialGen: null, partialStartMs: null, importing: true, importProgress: 0, capture: null };
     } catch (e) { toast('导入失败：' + (e.message || e), 'error'); }
   }
 
@@ -1018,11 +1152,12 @@
       if (v === 'recording') {
         const seed = (await Y.getMeeting((S.meetings[0] || {}).id)) || null;
         const meta = await Y.startSession({ title: (seed && seed.title) || '产品周会 · 实时录音', source: 'mic' });
-        S.rec = { meetingId: meta.meetingId, title: (seed && seed.title) || '产品周会 · 实时录音', source: 'mic', startedAt: Date.now(), durationMs: 42800, speakers: [], turns: [], partial: '', importing: false, importProgress: null, capture: null };
+        S.rec = { meetingId: meta.meetingId, title: (seed && seed.title) || '产品周会 · 实时录音', source: 'mic', startedAt: Date.now(), durationMs: 42800, speakers: [], turns: [], rows: [], partial: '', partialGen: 0, partialStartMs: 42800, importing: false, importProgress: null, capture: null };
         setView('recording');
         if (isMock && window.__YANLU_MOCK__) {
           const d = window.__YANLU_MOCK__.DEMO;
           S.rec.turns = clone(d.turns.slice(0, 3)); S.rec.speakers = clone(d.speakers).map((sp) => ({ ...sp, weightMs: sp.weightMs || 0 }));
+          S.rec.rows = clone(d.turns.slice(0, 3)).map((t) => ({ id: t.id, speakerId: t.speakerId, startMs: t.startMs, endMs: t.endMs, text: t.text }));
           S.rec.partial = '那纪要部分呢？我比较关心会后能不能直接';
           S.rec.durationMs = 42800;
           render();
@@ -1053,7 +1188,7 @@
   try { Y.onEvent(handleEvent); } catch (e) { console.warn('onEvent', e); }
 
   // 暴露给调试/截图
-  window.__YANLU_APP__ = { S, setView, openMeeting, runDemo, promptNewMeeting, render };
+  window.__YANLU_APP__ = { S, setView, openMeeting, runDemo, promptNewMeeting, render, handleEvent, paintRecording };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

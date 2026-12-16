@@ -209,7 +209,7 @@ function createWindow() {
 // ---------- 会话管理 ----------
 function attachSession(session, meta) {
   session.on('partial', (p) => send('partial', { meetingId: meta.meetingId, ...p }));
-  session.on('live', (l) => send('live', { meetingId: meta.meetingId, speakers: (l.speakers || []).map((s) => { const c = { ...s }; delete c.centroid; return c; }), turns: l.turns, durationMs: session.meeting.durationMs }));
+  session.on('live', (l) => send('live', { meetingId: meta.meetingId, speakers: (l.speakers || []).map((s) => { const c = { ...s }; delete c.centroid; return c; }), turns: l.turns, segments: l.segments || [], reason: l.reason || 'segment', gen: l.gen, durationMs: session.meeting.durationMs }));
   session.on('level', (level) => send('level', { level }));
   session.on('stage', (s) => send('stage', { meetingId: meta.meetingId, ...s }));
   session.on('error', (e) => send('error', { meetingId: meta.meetingId, message: e.message || String(e) }));
@@ -386,12 +386,12 @@ function registerIpc() {
   ipcMain.handle('session:rename', (_e, id, name) => {
     if (!active) return null;
     active.session.renameSpeaker(id, name);
-    return { speakers: active.session.meeting.speakers, turns: active.session.meeting.turns };
+    return { speakers: active.session.meeting.speakers, turns: active.session.meeting.turns, segments: active.session.segmentsView() };
   });
   ipcMain.handle('session:merge', (_e, sourceId, targetId) => {
     if (!active) return null;
     active.session.mergeSpeakers(sourceId, targetId);
-    return { speakers: active.session.meeting.speakers, turns: active.session.meeting.turns };
+    return { speakers: active.session.meeting.speakers, turns: active.session.meeting.turns, segments: active.session.segmentsView() };
   });
   ipcMain.handle('audio:import', () => importAudioFlow());
 

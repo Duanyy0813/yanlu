@@ -1,0 +1,5 @@
+2026-12-16 21:37:16 launcher start; exeDir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\; userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data; args=
+2026-12-16 21:37:16 attempt 1 started pid=6128 args=--user-data-dir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data
+2026-12-16 21:37:17 attempt 1 exited code=-2147483645 after 250ms
+2026-12-16 21:37:17 attempt 2 started pid=26804 args=--user-data-dir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data --no-sandbox
+2026-12-16 21:37:25 attempt 2 alive after 8000ms - treating as success

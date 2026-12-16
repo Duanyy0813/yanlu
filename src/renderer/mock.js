@@ -25,12 +25,13 @@
 
   const STAGES = [ { id: 'finalize', label: '转写收尾', state: 'done' }, { id: 'diarize', label: '声纹校准', state: 'done' }, { id: 'summarize', label: '生成纪要', state: 'done' }, { id: 'export', label: '整理文档', state: 'done' } ];
 
+  const segOf = (t) => ({ id: t.id, speakerId: t.speakerId, startMs: t.startMs, endMs: t.endMs, text: t.text });
   function beginScriptedSession(opts = {}) {
     const id = 'mock_' + Date.now().toString(36);
-    session = { id, opts, turns: [], speakers: clone(DEMO.speakers).map((s) => ({ ...s, weightMs: 0, segmentCount: 0 })), step: 0, timers: [] };
+    session = { id, opts, turns: [], segments: [], speakers: clone(DEMO.speakers).map((s) => ({ ...s, weightMs: 0, segmentCount: 0 })), step: 0, timers: [] };
     // 预置前两轮，方便预览录音页已有内容
     const seedTurns = opts.seedTurns || [];
-    for (const t of seedTurns) session.turns.push({ ...t });
+    for (const t of seedTurns) { session.turns.push({ ...t }); session.segments.push(segOf(t)); }
     return id;
   }
   function schedule(fn, ms) { const t = setTimeout(fn, ms); if (session) session.timers.push(t); return t; }
@@ -45,10 +46,11 @@
       if (i >= turns.length) { finish(session); return; }
       const t = turns[i];
       session.turns.push({ ...t });
+      session.segments.push(segOf(t));
       // 更新发言人时长
       const sp = session.speakers.find((s) => s.id === t.speakerId);
       if (sp) { sp.weightMs = (sp.weightMs || 0) + (t.endMs - t.startMs); sp.segmentCount = (sp.segmentCount || 0) + 1; }
-      emit({ type: 'live', meetingId: session.id, turns: clone(session.turns), speakers: clone(session.speakers), durationMs: t.endMs });
+      emit({ type: 'live', meetingId: session.id, reason: 'segment', turns: clone(session.turns), segments: clone(session.segments), speakers: clone(session.speakers), durationMs: t.endMs });
       // 下一句之前先给一条 partial 字幕
       if (i + 1 < turns.length) {
         const nxt = turns[i + 1];
@@ -106,8 +108,8 @@
     async startSession(opts) { const id = beginScriptedSession(opts || {}); return { meetingId: id }; },
     async stopSession() { if (session) { finish(session); } return null; },
     async cancelSession() { if (session) { stopScriptTimers(); const s = session; session = null; meetings = meetings.filter((m) => m.id !== s.id); } return true; },
-    async renameSpeaker(id, name) { if (session) { const sp = session.speakers.find((s) => s.id === id); if (sp) sp.name = name; for (const t of session.turns) if (t.speakerId === id) t.speakerName = name; emit({ type: 'live', meetingId: session.id, turns: clone(session.turns), speakers: clone(session.speakers) }); return { speakers: session.speakers, turns: session.turns }; } return null; },
-    async mergeSpeakers(src, tgt) { if (session) { for (const t of session.turns) if (t.speakerId === src) t.speakerId = tgt; session.speakers = session.speakers.filter((s) => s.id !== src); emit({ type: 'live', meetingId: session.id, turns: clone(session.turns), speakers: clone(session.speakers) }); return { speakers: session.speakers, turns: session.turns }; } return null; },
+    async renameSpeaker(id, name) { if (session) { const sp = session.speakers.find((s) => s.id === id); if (sp) sp.name = name; for (const t of session.turns) if (t.speakerId === id) t.speakerName = name; emit({ type: 'live', meetingId: session.id, reason: 'rename', turns: clone(session.turns), segments: clone(session.segments), speakers: clone(session.speakers) }); return { speakers: session.speakers, turns: session.turns, segments: clone(session.segments) }; } return null; },
+    async mergeSpeakers(src, tgt) { if (session) { for (const t of session.turns) if (t.speakerId === src) t.speakerId = tgt; for (const sg of session.segments) if (sg.speakerId === src) sg.speakerId = tgt; session.speakers = session.speakers.filter((s) => s.id !== src); emit({ type: 'live', meetingId: session.id, reason: 'merge', turns: clone(session.turns), segments: clone(session.segments), speakers: clone(session.speakers) }); return { speakers: session.speakers, turns: session.turns, segments: clone(session.segments) }; } return null; },
     sendAudio() { /* mock 中音频由脚本驱动 */ },
     async importAudio() { // 预览模式直接载入示例会议的逐字稿做一次“导入”
       const id = beginScriptedSession({ title: DEMO.title, source: 'file' });
@@ -115,7 +117,7 @@
       await new Promise((r) => setTimeout(r, 60));
       emit({ type: 'import-started', meetingId: mid, durationMs: 128000 });
       let i = 0; let n = 0;
-      const iv = setInterval(() => { if (!session || session.id !== mid) { clearInterval(iv); return; } n += 1; emit({ type: 'import-progress', meetingId: mid, progress: Math.min(1, n / 20) }); if (n <= 7) { session.turns.push({ ...DEMO.turns[i] }); emit({ type: 'live', meetingId: mid, turns: clone(session.turns), speakers: clone(session.speakers), durationMs: DEMO.turns[i].endMs }); i++; } if (n === 7) { clearInterval(iv); finish(session); } }, 220);
+      const iv = setInterval(() => { if (!session || session.id !== mid) { clearInterval(iv); return; } n += 1; emit({ type: 'import-progress', meetingId: mid, progress: Math.min(1, n / 20) }); if (n <= 7) { session.turns.push({ ...DEMO.turns[i] }); session.segments.push(segOf(DEMO.turns[i])); emit({ type: 'live', meetingId: mid, reason: 'segment', turns: clone(session.turns), segments: clone(session.segments), speakers: clone(session.speakers), durationMs: DEMO.turns[i].endMs }); i++; } if (n === 7) { clearInterval(iv); finish(session); } }, 220);
       return { started: true, file: 'meeting-demo.wav' };
     },
     async runDemo() { const m = clone(meetings[0]); return clone(DEMO); },

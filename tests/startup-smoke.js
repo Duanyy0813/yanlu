@@ -38,7 +38,7 @@ const fakeElectron = {
   app: {
     whenReady: () => readyPromise,
     on() {}, once() {}, quit() { state.quit = true; }, exit(c) { state.exitCode = c; },
-    isPackaged: PACKAGED, getVersion: () => '1.0.3',
+    isPackaged: PACKAGED, getVersion: () => '1.0.4',
     getPath: (n) => path.join(tmp, n), setPath() {},
     requestSingleInstanceLock: () => true,
     setName(n) { state.appName = n; },
@@ -71,7 +71,7 @@ let failures = 0; const ok = (c, name) => { console.log((c ? 'PASS ' : 'FAIL ') 
   ok(!!(handlers.get('app:info') && handlers.get('session:start') && handlers.get('meetings:export') && handlers.get('audio:import') && handlers.get('settings:save')), 'IPC handlers 已注册 (' + handlers.size + ' 个)');
   // 调用只读 IPC：app:info / settings:get / meetings:list / voices:list
   const info = await handlers.get('app:info')({});
-  ok(info && info.version === '1.0.3', 'ipc app:info -> version ' + (info && info.version));
+  ok(info && info.version === '1.0.4', 'ipc app:info -> version ' + (info && info.version));
   ok(info && fs.existsSync(info.modelDir), 'modelDir 存在: ' + (info && info.modelDir));
   ok(info && info.modelsReady === true, 'modelsReady = true');
   const st = await handlers.get('settings:get')({});

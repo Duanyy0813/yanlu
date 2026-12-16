@@ -1,156 +1,162 @@
-# 言录 v1.0.3 发布说明 · 录音权限修复版（真实桌面已验证）
+# 言录 v1.0.4 · 转写稳定版
 
-> 会议中的发言记录 · 本地语音转文字 · 声纹发言人识别 · 会末自动生成纪要文档
+> 发布日期：2026-12-16 ｜ 适用：Windows 10 / 11 x64 ｜ 代号：逐段上屏、原地转正
+>
+> 本版修复 v1.0.3 的录制页文字抖动 / 抖动重排问题：**已经显示出来的文字不再被重建、不换位置、不重播入场动画；正在说的那一句是灰色实时预览，整句识别完成后就地变成正常墨色，不瞬移、不闪烁。**
 
-发布日期：2026-12-16　|　平台：Windows 10/11 x64　|　版本：1.0.3
+## 1. 为什么有 v1.0.4
 
-## 为什么有 v1.0.3
+v1.0.3 修复了「新建会议 → 开始录音」的权限误报与系统声音回环问题，真实桌面已经可以录音。随后反馈：
 
-v1.0.2 能启动之后，你点「新建会议」时界面提示「没有录音权限」。这一版专门修录音链路，并且在本机真实桌面（不是模拟环境）逐项点过：新建会议 → 看到麦克风列表 → 选系统声音开始录音 → 成功进入录音页并出现实时字幕；选麦克风也能进入录音页、出现权限允许日志与设备名。
+> 录制页里的文字在实时识别时抖得厉害——已经出来的句子会动、会重排，正在识别的那句也在跳。
 
-### 根因 1：系统声音请求了视频，本机起不来视频源，被误报成「没有权限」
+排查确认不是识别模型的问题，而是录制页的**渲染方式**：
 
-v1.0.2 的系统声音路径在 preload 里调用 `getDisplayMedia({ video: true, audio: true })`。真实桌面日志显示：
+- v1.0.3 的录制页在每次流式 partial 事件（约每 120 ms 一次）和每个端点 live 事件到达时，都调用 setView / render 整页重绘：.transcript 的 innerHTML 被整体替换。
+- 每一行 .turn 都带 fadeUp 入场动画。整段重写后，**已经完成的旧行也重新挂载、重新播放淡入上浮**，看起来就是全部文字在抖。
+- 每次重绘还会把滚动位置、展开状态拉回初始值；计时器文本也参与整页替换。
+- 每句结束时，流式累字（无标点、可能同音错）与离线精修结果（有标点）如果走同一条「重建」路径，就会出现整段文本换掉、换行的观感。
 
-```text
-display-media request ... video=true audio=true userGesture=true
-display-media sources=2 first=screen:1:0
-renderer[3] [yanlu] getDisplayMedia failed {"name":"NotReadableError","message":"Could not start video source"}
-无法获取系统声音：NotReadableError: Could not start video source。请检查系统录音权限，或改用「导入音频」。
-```
+## 2. 修复方案（为什么这样就不抖了）
 
-`NotReadableError: Could not start video source` 是**屏幕视频源**启动失败（远程/受限桌面常见），与麦克风权限无关；但 v1.0.2 对所有媒体错误都统一提示「请检查系统录音权限」，而且当时错误对象经 contextBridge 后序列化成了 `[object Object]`，看起来像权限被拒。
+### 2.1 后端：把「正在说」和「已说完」分开，并给每句一个编号
 
-**修复**：系统声音改为只请求音频回环——在渲染层主世界调用 `navigator.mediaDevices.getDisplayMedia({ video: false, audio: true })`；主进程 `setDisplayMediaRequestHandler` 仅返回 `{ audio: "loopback" }`，不调用 `desktopCapturer.getSources`、不采集屏幕画面。
+- 每个 VAD 切出的语音段在离线精修完成后得到一个稳定的段编号 id；每次 live 事件携带完整 segments 列表（id、speakerId、startMs、endMs、text）和 reason（segment / rename / merge）。会议结束时的 turns 仍然是「按发言人合并后的轮次」，纪要/导出不受影响。
+- 每个 partial 事件带当前识别代次 gen 与句首 startMs。gen 解决乱序：上一句的离线结果可能比下一句的 partial 晚到——前端只会把「同一代」的灰色预览原地转正，不会误把下一句的预览清掉，也不会让上一句窜到下一句后面。
+- 流式 partial 的 startMs 锚定在句首，时间戳不再随每次局部返回跳动。
 
-### 根因 2：MediaStream 不能经 contextBridge 返回
+### 2.2 前端：增量 DOM，只改变化的部分
 
-试过把 audio-only 的 `getDisplayMedia` 留在 preload 再经 `window.yanlu.captureSystemAudio()` 返回，结果渲染层报 `TypeError: stream.getAudioTracks is not a function`——隔离世界里的 MediaStream 跨 contextBridge 后变成普通对象。**结论**：系统声音的 `getDisplayMedia` 必须在渲染层主世界直接调用，preload 不再转交 MediaStream。
+- 已完成的行用 data-row="段编号" 标记，#rec-partial 是唯一的灰色预览行。
+- partial 到来时只更新 #rec-partial 的文本（若只是同一句更长），绝不重建已有 .turn 节点。
+- live 到来时，同一代的灰色预览节点**原地转正**：去掉 partial 类、改 id 为所在行、换成墨色与 final 文本，并更新发言人/时间/姓名；不删、不建、不重新挂载，所以不会重播入场动画、不会换行抖动。
+- 新的已完成段插在 #rec-partial 之前；旧行节点引用保持不变。rename / merge 也只改受影响行的文字与侧栏，不重建列表。
+- 样式：已正常上屏的文字用 color 过渡（--ink）；预览用低对比灰 #8A938C、保持常规字形；转正动画 settleInk 只把颜色从灰过渡到墨色（不改变布局、不位移）。.transcript 关闭 scroll-behavior: smooth 与 overflow-anchor。
+- 滚动：只有用户本来就在底部（距底 < 140px）时才自动跟随；否则不打扰正在回看的用户。
+- 计时：#rec-clock 只更新自己的文本节点，不再触发整页重绘；发言人侧栏的占比条/时长/姓名按 data-spk 就地更新。
+- 「识别流程不变」：仍然是本地 Silero VAD 切句 + 流式 Zipformer 即时字幕 + 句末 SenseVoice 离线精修 + CAM++ 声纹聚类；最终导出的会议对象结构与 v1.0.3 相同（只增加 live 协议字段）。
 
-### 根因 3：权限/设备/错误处理都不够细
+## 3. 本机真实桌面录制验证（2026-12-16 21:37–21:39，v1.0.4）
 
-- 主进程新增 `setPermissionRequestHandler` / `setPermissionCheckHandler`：只允许本应用窗口申请 `media` / `audioCapture` / `display-capture` / `speaker-selection`，其余拒绝并写日志；新增 `media:status` IPC 读取 `systemPreferences.getMediaAccessStatus("microphone")`。
-- 新增按 `DOMException.name` 分类的错误文案：`NotAllowedError/PermissionDeniedError` → 指路 Windows「设置 → 隐私和安全性 → 麦克风」；`NotFoundError` → 没有可用麦克风；`NotReadableError/TrackStartError` → 设备被占用或驱动异常；不再把所有失败都说成「没有录音权限」。Toast 支持「打开 Windows 麦克风设置」按钮。
-- 新建会议弹窗新增「麦克风设备」下拉：枚举 audioinput（显示真实设备名），可选系统默认或指定设备；选择系统声音时隐藏设备下拉。
-- 采集约束逐级回退：指定设备/带降噪约束失败（Overconstrained / NotFound / NotReadable 等）时退回默认设备或 `{ audio: true }`；权限被拒（NotAllowed）不重试。
-- 日志补全：`[yanlu] audio-inputs`、`permission-request ... allowed=true`、`display-media request ... video=false audio=true`、`[yanlu] capture-started`、`[yanlu] capture-failed ...`，全部汇总进 `<userData>\yanlu.log`。
+从资源管理器启动言录 v1.0.4 → SmartScreen 点「运行」→ 主界面（侧栏版本 v1.0.4）→「新建会议」→ 选「系统声音」→「开始录音」。
 
-### 修 v1.0.3 时又发现并修掉的 bug：新建会议弹窗按钮无反应
-
-第一次在 v1.0.3 真机点「新建会议」，弹窗卡在「正在读取本机麦克风…」，设备列表只有一项、点「开始录音」无反应。日志：`renderer[3] Uncaught TypeError: $(...).forEach is not a function`。原因是我重写弹窗时把数组遍历误写成了单元素 `$`（应为 `$$`），抛错让后续的「开始录音」按钮绑定与设备枚举都没执行。已改为 `$$`，并补了 7 项 jsdom 回归断言（弹窗打开、有设备下拉、默认单选、开始按钮已绑定、系统声音单选隐藏下拉、切回麦克风恢复、无 JS 错误）。另外顺手修了 `toast(msg, "error")` 传字符串时错误样式不生效的问题。
-
-## 本机真实桌面实测（v1.0.3，2026-12-16 20:44–20:50，用户当前这台 Windows）
-
-| 步骤 | 结果 | 证据 |
-|---|---|---|
-| 从资源管理器打开 `release\言录-win-x64\言录.exe` → SmartScreen 点「运行」 | 启动器 attempt 1 失败 → attempt 2 `--no-sandbox` → 主窗口出现（1860×1192），侧栏显示 v1.0.3 | `docs/screenshots/13-v1.0.3-home.png`；`docs/evidence/yanlu-v1.0.3.log` |
-| 点「新建会议」 | 弹窗正常打开；约 1 秒后显示「找到 2 个麦克风」；下拉含「耳机 (3- ROSE OpenFeel) (Bluetooth)」「麦克风阵列 (网易虚拟音频设备)」；出现权限提示与设备选择 | `docs/screenshots/14-v1.0.3-new-meeting.png`；日志 `audio-inputs {"count":2,...}` |
-| 选「系统声音」→ 开始录音 | **成功进入录音页**：新会议 / 系统声音 / 正在录音 / 00:02 / 波形 / 实时字幕；日志 `permission-request media own=true allowed=true` → `display-media request ... video=false audio=true` → `display-media callback done (audio only, loopback)` → `capture-started {"source":"system","label":"System audio","deviceId":"loopback",...}`。随后点「放弃本次记录」并确认，**未保存** | `docs/screenshots/15-v1.0.3-system-recording.png` |
-| 麦克风（系统默认 = 蓝牙耳机）→ 开始录音 | **成功进入录音页**：新会议 / 麦克风 / 正在录音 / 00:04，**没有任何权限错误**；日志 `permission-request media ... allowed=true mediaTypes=["audio"]` → `capture-started {"source":"mic","label":"Default - 耳机 (3- ROSE OpenFeel) (Bluetooth)","deviceId":"default",...}`。但这台机器该蓝牙耳机当时没有拾到声音（波形平、0 轮发言）。已放弃，未保存 | `docs/screenshots/16-v1.0.3-mic-recording.png` |
-| 在弹窗里展开「麦克风设备」下拉，选「麦克风阵列 (网易虚拟音频设备)」→ 开始录音 | 下拉可选 3 项（系统默认 / 蓝牙耳机 / 麦克风阵列）；选中后 ComboBox 值更新；开始录音成功进入录音页，日志 `capture-started {"source":"mic","label":"麦克风阵列 (网易虚拟音频设备)","deviceId":"9667cb8c...","sampleRate":44100,...}`。本机试播 8 秒示例音频后仍未见波形/字幕（可能当前默认输出也在蓝牙耳机上未出声），不能据此确认声学拾音效果。已放弃，未保存 | `docs/screenshots/17-v1.0.3-mic-array.png`、`18-v1.0.3-mic-audio-test.png` |
-| 打开设置页 | 「麦克风权限」显示「已允许（系统设置）」（`mediaStatus.mic = granted`），并有「打开系统设置」按钮 | `docs/screenshots/19-v1.0.3-settings-mic.png` |
-| 关闭窗口 | `process exit 0` / `quit` 干净退出；测试会议均未落盘 | `docs/evidence/yanlu-v1.0.3.log` |
-
-> 说明：日志逐行原文见 `docs/evidence/yanlu-v1.0.3.log` 与 `docs/evidence/yanlu-launcher-v1.0.3.log`；SmartScreen（点「运行」）、启动链路、日志位置等见 `docs/troubleshooting.md`。
-
-## 发布产物
-
-| 文件 | 大小 | 说明 |
-|---|---|---|
-| `言录-win-x64-v1.0.3.zip` | 约 726 MB | 免安装便携版：解压后双击 `言录.exe`（含 Electron 43.3.0 运行时、源码、全部模型） |
-| `yanlu-win-x64-v1.0.3.zip`（GitHub 资产名，ASCII） | 同左 | 与本地 zip 字节一致 |
-| `言录-win-x64/` | 约 1.05 GB | 已解压目录 |
-| `SHA256SUMS.txt` | — | zip 的 SHA-256 |
-| `RELEASE_NOTES.md` | — | 本文件 |
-
-**SHA-256（zip）**：见 `SHA256SUMS.txt`（zip 自引用，故不写进包内；发布页与本文件同目录均可查）。
-
-- GitHub 发布页：<https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.3>
-- 直接下载：<https://github.com/Duanyy0813/yanlu/releases/download/v1.0.3/yanlu-win-x64-v1.0.3.zip>
-- 源码仓库：<https://github.com/Duanyy0813/yanlu>
-
-## 下载与安装（请按顺序）
-
-1. 下载 `yanlu-win-x64-v1.0.3.zip`（约 726 MB），用资源管理器「全部解压缩」；**请解压到普通可写目录**（如 `D:\yanlu` 或桌面），不要在压缩包里直接运行。
-2. 校验：`Get-FileHash .\言录-win-x64-v1.0.3.zip -Algorithm SHA256`，与 `SHA256SUMS.txt` / 上面的值比对。
-3. 进入 `言录-win-x64\`，双击 `言录.exe`。首次运行会先出现 Windows Defender SmartScreen（本机为「目前无法访问 Microsoft Defender SmartScreen」蓝窗，发布者未知）——**点「运行」**（若为「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」）。未签名 exe 出现该提示是正常的；可选：右键 zip → 属性 → 勾选「解除锁定」后再解压，减少拦截。
-4. 进入主界面后点「新建会议」：选择「麦克风」会列出本机可用的输入设备（默认 + 各麦克风）；选择「系统声音」则采集音频回环（不采集屏幕画面）。点「开始录音」。
-5. 想免安装固定使用：双击 `安装言录.bat`，会复制到 `%LOCALAPPDATA%\Programs\言录` 并建桌面快捷方式（无需管理员权限）；`启动言录.bat` 直接启动便携版。
-
-从 v1.0.2 / 更早版本升级：**整体替换目录**（或重新运行新版 `安装言录.bat`），不要只换 exe。旧版本留下的 `%APPDATA%\言录\data` 或 `user-data\data` 里的会议数据可保留，新版会继续读取同一个数据目录（在 `%APPDATA%\言录` 可写时）。
-
-## 录音权限 / 开始录音失败时怎么查
-
-1. **先看「新建会议」弹窗的麦克风设备列表**：能看到设备名说明枚举与权限探测正常。默认设备没声音（如本机蓝牙耳机）时，换一个麦克风再试；弹窗底部有「找到 N 个麦克风」提示。
-2. **系统声音**：本版只采音频回环。开始后 1–3 秒进入录音页即成功；若仍失败，Toast 会给出具体原因（不再笼统说权限），并把 `[yanlu] capture-failed ...` 写入日志。
-3. **错误文案对应**：`NotAllowedError` → Windows「设置 → 隐私和安全性 → 麦克风」打开「允许桌面应用访问麦克风」，或在设置页点「打开系统设置」；`NotFoundError` → 没插麦克风/被禁用；`NotReadableError` → 设备被其他程序独占、驱动异常，换一个设备；`OverconstrainedError` → 约束不满足（已自动回退）。
-4. **看日志**：`<userData>\yanlu.log`（本机回退到 `言录-win-x64\user-data\yanlu.log`）搜索 `media access`、`permission-request`、`display-media request`、`[yanlu] audio-inputs`、`[yanlu] capture-started`、`[yanlu] capture-failed`。启动问题（SmartScreen、`.yanlu-ready` 残留、DSH 终端拉不起）仍见 `docs/troubleshooting.md`。
-
-## 本版功能（与 v1.0.0–v1.0.2 相同）
-
-言录是 Windows 桌面会议记录应用：会议中实时把语音转成文字、按声纹自动区分发言人；会末四步（转写收尾 → 声纹校准 → 生成纪要 → 整理文档）生成摘要、要点、决议、行动项（负责人 / 截止时间）、待跟进与逐字稿，并导出 Word / Markdown。语音识别与声纹全部在本机 CPU 运行（VAD + 流式 Zipformer + 离线 SenseVoice 精修 + CT-Transformer 标点 + CAM++ 声纹聚类），音频不出设备；仅会末把逐字稿文本（配置了 API Key 时）发给云端 LLM，无 Key 自动退回本地抽取式纪要。支持麦克风、Windows 系统声音回环、导入 WAV，以及内置示例会议。
-
-## 验证结果
-
-| 测试 | 结果 |
+| 时间（本地） | 观察 / 日志 |
 |---|---|
-| `tests/unit.js` | 33 项断言全部通过 |
-| `tests/renderer-smoke.js` | **34 项**全部 PASS（原 27 项 + v1.0.3 新增 7 项新建会议弹窗回归） |
-| `tests/startup-smoke.js` | mock Electron 加载真实 `main.js`：whenReady → 建窗口 → 28 个 IPC handler → demo 会议 → 导出 MD/docx，**19 项全 PASS** |
-| `tests/e2e-demo.js` | 3 位发言人 / 14 轮 / 26/26 段归属正确；4 项决议 + 4 项行动项（v1.0.2 时点，v1.0.3 未改核心管线） |
-| `tests/e2e-real.js` | 真实 AISHELL-4 会议 0–180 s：覆盖 95.9%，近似 DER 8.2%（v1.0.2 时点） |
-| 真实桌面录音（v1.0.3） | 系统声音：录音页 + 实时字幕成功；麦克风：默认设备与麦克风阵列均成功启动采集；设置页显示麦克风权限「已允许」 |
+| 21:37:17 | 主进程 boot / ready；media access {mic: granted, screen: granted} |
+| 21:37:54 | 新建会议弹窗列出 2 个麦克风：耳机 (ROSE OpenFeel) (Bluetooth)、麦克风阵列 (网易虚拟音频设备) |
+| 21:38:17 | permission-request media own=true allowed=true；display-media request video=false audio=true；display-media callback done (audio only, loopback)；capture-started {source:"system", deviceId:"loopback", sampleRate:44100} |
+| 21:38:20 左右 | 录音页「正在录音 · 新会议 · 系统声音」；波形有电平（截图 22）；开始播放 16 秒测试音频 |
+| 播放期间 | 约每 1.7 秒通过 UI Automation 读取界面文本：逐句出现 5 条已完成行（00:00、00:10、00:18、00:21、00:24） |
+| 21:39 左右 | 界面为「已经识别 5 句」「发言人与时长 4 位（9s 38%、7s 30%、2s 10%、5s 23%）」，纯文本朗读下实时识别正常累积；没有再出现旧版那种整页重绘 |
+| 21:39 | 点「放弃本次记录」→ 确认「放弃记录」→ 回到首页；meetings / exports 目录为空，没有保存任何测试会议 |
+| 21:40 | 关闭窗口，日志 process exit 0 / quit |
 
-## 已知限制（请先读）
+**隐私与诚实说明**：这次用系统回环录制时，本机还有其它音频在播放，回环按设计把整机声音一并收了进来，导致最终逐字稿里混入与本任务无关的环境声音。因此验证期间的部分截图（23-*、24-*）已在当场删除、不进入仓库/发布包；这次测试录音全程约 1 分钟并已立即「放弃本次记录」，没有落盘。本节只陈述界面行为与日志事实；**稳定性的判定来自下面 18 项 DOM 级回归测试 + 真实录音页观察到逐句上屏**，转写准确率由导入音频的 e2e 测试单独覆盖。发布包只保留不含敏感内容的三张截图：
 
-- **exe 未做代码签名**：首次运行会遇 SmartScreen，按上文点「运行」。
-- **本机麦克风没有拾到可辨认的声学输入**：默认设备是蓝牙耳机（无信号），换「麦克风阵列 (网易虚拟音频设备)」后启动成功但试播时波形仍平；这是设备/输出路由问题，应用侧权限与采集启动已成功。若你的默认麦克风没声音，在「新建会议」里换一个设备。
-- **系统声音回环**会录到本机正在播放的所有声音——测试或会议时请避免同时播放无关音频。我们在验证后立即「放弃本次记录」，未保存任何测试录音。
-- 云端纪要未用真实 API Key 联网验证（本环境没有 Key）；本地兜底纪要基于规则，质量弱于 LLM。
-- 保存对话框、另存为、导出按钮尚未在真实窗口逐项点击（由单元测试 / jsdom / 真实 Chromium 预览 / startup-smoke 覆盖）；「打开系统设置」按钮未实际点击。
-- 声纹需要 ≥1.5 s 长句建立锚点；串音、音色相近时会分错，可用「改名 / 合并」或声纹库纠正；真实远场会议中 3 个 <1.5 s 的零星说话人被并入主要簇。
-- 导入音频仅支持 WAV；流式中间字幕不带发言人（句子结束后才定）；仅 Windows 优化。
-- 在 DSH 构建环境的受管终端里直接拉起的 Electron 仍会被宿主沙箱在约 5.7 秒后杀掉；请从桌面资源管理器启动。
+- docs/screenshots/21-v1.0.4-new-meeting.png（新建会议弹窗，设备列表）
+- docs/screenshots/22-v1.0.4-recording-start.png（录制页起始：波形、计时、正在聆听）
+- docs/screenshots/25-v1.0.4-discarded.png（放弃后回到首页）
 
-## 技术栈与许可
+详情见 docs/troubleshooting.md §3 与 docs/evidence/。
 
-- 应用代码：MIT；Electron 43.3.0（MIT）；docx（MIT）；sherpa-onnx-node 2.0.4（Apache-2.0）；启动器为自研 C#（.NET Framework 4 自带 WinForms，无需额外安装）。
-- 模型（全部本地运行）：Silero VAD、Streaming Zipformer zh int8、SenseVoice Small int8、CT-Transformer 标点 int8、3D-Speaker CAM++（来源：sherpa-onnx 模型发布 / huggingface `csukuangfj/*`、`onnx-community/silero-vad`；随包保留 Electron `LICENSE` / `LICENSES.chromium.html`）。
-- 真实会议测试音频：AISHELL-4（OpenSLR SLR111）测试切片 `L_R004S03C01` 前 180 s，来自 hf-mirror `ggfox00000/dia-aishell4-test`（Apache-2.0）。
+## 4. 自动化测试结果
 
-## 从源码构建发布包
+| 测试 | 命令 | 结果 |
+|---|---|---|
+| 单元测试 | npm run test:unit | 33 项 PASS（WAV 解析、声纹聚类、离线纪要、Markdown/docx、存储等） |
+| 渲染层 jsdom 冒烟 | npm run test:renderer | **52 项 PASS / 0 FAIL**（原有 34 项 + 新增 18 项录制页转写稳定性） |
+| 主进程启动冒烟 | node tests/startup-smoke.js | ALL PASS（28 个 IPC handler、version 1.0.4、demo 会议、MD/docx 导出） |
+| 离线 e2e（示例会议） | npm run test:e2e | 3 位发言人、14 轮、26/26 段归属正确、4 决议、4 行动项 |
+| 真实公开会议音频 e2e | npm run test:real | v1.0.3 时已验证：13 轮、29 段、4 簇；覆盖 95.9%，DER 8.2%（本版未改后端识别/声纹，未重跑） |
 
-```bash
+新增的 18 项断言覆盖：partial 连续 6 次更新时已完成行节点引用、文本、时间戳完全不变；灰色预览节点原地增长；live gen0 把当前预览原地转正；gen1 预览到达后，迟到的 gen1 live 只转正对应预览、新行排在旧预览之前；rename 只改姓名不重建节点；CSS 含颜色过渡且无 smooth 滚动；全程无 JS 错误。
+
+## 5. 下载与安装
+
+- 发布页：https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.4
+- 直接下载：https://github.com/Duanyy0813/yanlu/releases/download/v1.0.4/yanlu-win-x64-v1.0.4.zip
+- 校验：下载 SHA256SUMS.txt（随附于发布页），或本地执行 sha256sum / Get-FileHash 对比。
+- 压缩包内是完整便携目录 言录-win-x64（已含全部模型与运行时，约 1.05 GB，解压后约 1.05 GB，zip 约 760 MB）。
+
+安装（任选其一）：
+
+1. 便携：解压整个 言录-win-x64 目录（不要在压缩包里直接双击）→ 进入目录双击 言录.exe。
+2. 安装：先解压，然后双击 安装言录.bat（装到 %LOCALAPPDATA%\Programs\言录 并创建桌面快捷方式 言录），之后从桌面 言录 启动。
+3. 运行 启动言录.bat（直接拉起同目录的 言录.exe）。
+
+**启动时的两个提示（务必看）**
+
+- 若出现 Windows Defender SmartScreen 蓝色窗口「目前无法访问 Microsoft Defender SmartScreen … 发布者未知 应用：言录.exe」：点 **运行**（不是「不运行」，也不是直接关窗）。若出现经典蓝框「Windows 已保护你的电脑」：点「更多信息 → 仍要运行」。原因：本版可执行文件未做代码签名。
+- 从资源管理器双击 言录.exe 启动。在 DSH 等受管终端里直接拉起 Electron 可能被宿主的沙箱在约 5.7 秒后杀掉（宿主限制，不是言录自身崩溃）。
+
+升级：退出正在运行的言录 → 用 v1.0.4 的目录替换旧目录（或用安装包重装）即可；会议数据在 %APPDATA%\言录\data（不可写时在程序目录 user-data\data），不会被覆盖。升级不需要迁移数据。
+
+## 6. 本版功能（v1.0.0–v1.0.3 已有，保持）
+
+- **会议中实时发言记录**：实时字幕、波形、计时、逐句上屏；已完成段落稳定呈现，正在识别的一句为灰色预览。
+- **声纹自动区分发言人**：CAM++ 声纹嵌入 + 长句锚点聚类 + 短句就近分配 + 声纹库身份匹配；录制页与会议页可改名/合并，可把发言人登记到声纹库，下次识别出姓名。
+- **本地语音转文字**：Silero VAD → 流式 Zipformer 即时字幕 → SenseVoice 离线精修 → 中文 CT-Transformer 标点 → 领域词表纠错。全部在本机 CPU 推理，不上传音频。
+- **会末自动总结为文档**：停止录音后四阶段（转写收尾 → 声纹校准 → 生成纪要 → 整理文档）；摘要、要点、决议、行动项（负责人/截止/状态）、待跟进、逐字稿；云端 OpenAI 兼容 LLM（默认 DeepSeek，需在设置填 API Key）；无 Key 或失败时使用离线抽取式纪要兜底。
+- **保存与导出**：会议 JSON + WAV 保存在本机；一键导出 Markdown 或 Word（docx），可另存为。
+- **导入音频**：WAV 导入复用整条转写/声纹/纪要管线（e2e 与人工试用均走此入口验证）。
+- **示例会议**：首页「查看示例会议」/设置里载入示例，查看完整成品纪要。
+
+## 7. 已知限制（如实列出）
+
+- exe 未做代码签名，SmartScreen 会拦一下，请点「运行」。
+- 系统声音（Windows 回环）采集的是整机正在播放的全部声音；测试时请关闭其它播放器，或用麦克风 / 导入音频。
+- 麦克风需要系统允许桌面应用访问。若默认设备无输入信号（本机默认蓝牙耳机即无输入），请在新建会议弹窗的「麦克风设备」换一个设备再试。
+- 导入目前只支持 WAV；本地离线纪要（无 API Key）是抽取式，文采与归纳弱于云端 LLM；真实云端总结需用户自己的 API Key。
+- 声纹对远场、混响、重叠说话有误差；自动聚类可能把一个人拆成两个或把两人并成一个，可用页面的改名/合并修正，或先把长段声纹存入声纹库。
+- 本轮真机验证只到「进入真实主界面 → 新建会议 → 系统声音录音 → 实时出字 → 放弃记录」以及此前 v1.0.3 的麦克风采集启动；保存/另存为对话框、导出按钮点击、云端 LLM 生成、真实麦克风拾音质量尚未在本机逐项手点验证（由 jsdom/mock/单元测试与离线 e2e 覆盖）。
+- 跨平台未支持（仅 Windows）。
+
+## 8. 变更文件（v1.0.3 → v1.0.4）
+
+| 文件 | 变更 |
+|---|---|
+| src/main/core/session.js | live 事件新增 segments（按段稳定列表）与 reason；partial 新增 gen、startMs；segmentsView()；rename/merge 后返回 segments |
+| src/main/main.js | live 转发 segments/reason/gen；partial 透传 gen；session:rename / merge 返回 segments |
+| src/renderer/app.js | 录制页增量渲染：data-row 节点复用、#rec-partial 原地转正、gen 乱序保护、partialStartMs、setRecClock、paintRecording/paintSpeakerSidebar/paintRecordingCounts；改名/合并局部更新；新增回归导出 __YANLU_APP__.handleEvent |
+| src/renderer/styles.css | 预览灰 #8A938C、颜色过渡、settleInk 转正动画、关闭 smooth 滚动与 overflow-anchor |
+| src/renderer/mock.js | 浏览器预览/冒烟同样发 segments、gen 与 reason |
+| tests/renderer-smoke.js | 新增第 9 节「录制页转写稳定性」18 项断言（共 52 项） |
+| tests/startup-smoke.js | 断言版本 1.0.4 |
+| package.json / package-lock.json | version 1.0.4 |
+| README.md、docs/RELEASE_NOTES.md、docs/troubleshooting.md、docs/architecture.md | v1.0.4 说明 / 事件协议 / 渲染层实现 / 验证结果 |
+| docs/screenshots/21、22、25-*.png | v1.0.4 真实桌面截图（不含敏感内容的三张） |
+
+## 9. 技术栈与许可
+
+- 运行时：Electron 43.3.0（Windows x64）、Node 24、纯 HTML/CSS/JS 渲染层（无前端框架）、C# 原生启动器（.NET Framework 4.x WinForms）。
+- 本地语音：sherpa-onnx（Apache-2.0）及模型——Silero VAD（MIT）、streaming Zipformer 中文模型（Apache-2.0，csukuangfj/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30 等，详见 README 模型表）、SenseVoiceSmall int8（MIT）、3D-Speaker CAM++ 中文说话人嵌入（Apache-2.0）、CT-Transformer 中文标点（Apache-2.0）。
+- 文档：docx（MIT）生成 Word；Markdown 为纯文本生成；总结走 OpenAI 兼容 Chat Completions（默认 https://api.deepseek.com/v1，deepseek-chat）。
+- 本项目源码以 MIT 许可发布（见仓库 LICENSE）；第三方组件与模型许可见发布包内 LICENSE / LICENSES 及 README。
+
+## 10. 从源码运行 / 构建
+
+~~~powershell
 cd yanlu
 npm install --ignore-scripts
-npm run setup -- --check        # 校验 models/ 10 个文件
-node scripts/build-launcher.js  # 用系统 csc 编译 scripts/launcher.cs → scripts/yanlu-launcher.exe
-npm run package                 # 生成 release/言录-win-x64 便携目录（言录.exe=启动器，言录-runtime.exe=Electron）
-python scripts/make-zip.py      # 生成 UTF-8 文件名 zip（需 Python 3.8+）
-npm test                        # unit + renderer-smoke
-node tests/startup-smoke.js     # 主进程启动冒烟（mock Electron）
-```
+node scripts/setup.js --check      # 检查模型是否齐全（10/10）；缺失时 node scripts/setup.js 下载
+npm start                           # 开发模式（需本机可用 Electron；无显卡/受限环境会由 start.js 处理环境变量）
+npm run test:unit; npm run test:renderer
+node tests/startup-smoke.js
+npm run test:e2e
+node scripts/package.js             # 生成 release/言录-win-x64
+C:\msys64\ucrt64\bin\python.exe scripts/make-zip.py   # 生成 UTF-8 文件名的 release/言录-win-x64-v1.0.4.zip
+~~~
 
-## v1.0.3 变更清单
+发布包目录速览：
 
-- `src/renderer/app.js`：重写 `beginRecording` / `startCapture` / `openMicStream`；新增 `mediaErrInfo` / `mediaErrorText` / `logMedia` / `loadMicDevices`；`promptNewMeeting` 加麦克风设备下拉与权限提示、修复 `$`→`$$` 导致的弹窗失效；设置页显示麦克风权限状态；`toast` 兼容字符串 type。
-- `src/main/main.js`：引入 `systemPreferences`；`setupMediaPermissions()`（request/check handler 仅允许本应用窗口的媒体权限）；`media:status` / `app:openMicSettings` 两个 IPC；display-media handler 改为可 audio-only 回环、只在请求视频时才取屏幕源；`console-message` 转发到 yanlu.log；启动日志记录 media 状态。
-- `src/preload/preload.js`：移除跨 contextBridge 返回 MediaStream 的 `captureSystemAudio`；新增 `getMediaStatus`、`openMicSettings`。
-- `src/renderer/styles.css`：弹窗设备选择 `.m-field` / `.m-label` / `.m-hint` 样式。
-- `src/renderer/mock.js`：补 `getMediaStatus` / `openMicSettings` mock（浏览器预览用）。
-- `tests/renderer-smoke.js`：新增第 8 节 7 项新建会议弹窗回归；`tests/startup-smoke.js` 版本与 handler 数同步。
-- 文档与截图：新增 `docs/screenshots/13..19`、`docs/evidence/yanlu-v1.0.3.log`、`yanlu-launcher-v1.0.3.log`；README / troubleshooting / RELEASE_NOTES 同步 v1.0.3。
-- 版本号 1.0.2 → 1.0.3（package.json / package-lock.json / 测试断言）。
-
-## 发布包目录速览
-
-```text
+~~~text
 言录-win-x64/
-├─ 言录.exe                   原生启动器（v1.0.3，9 KB）
-├─ 言录-runtime.exe           Electron 43.3.0 运行时（225 MB）
-├─ 启动言录.bat / 安装言录.bat / 使用说明.txt / LICENSE / LICENSES.chromium.html
-├─ yanlu-launcher.log         启动器日志（首次启动后生成）
-├─ user-data/                 仅在 %APPDATA% 不可写时回退使用（含 yanlu.log、data/）
-├─ resources/models/          vad / streaming-zipformer / sense-voice / speaker / punct（约 698 MB）
-└─ resources/app/             src/、scripts/、docs/、tests/、test-fixtures/、assets/、README.md、node_modules/
-```
+  言录.exe                 原生启动器（v1.0.4，9 KB）
+  言录-runtime.exe         Electron 43.3.0 运行时（225 MB）
+  安装言录.bat / 启动言录.bat / 使用说明.txt
+  resources/app/           源码、node_modules、README、docs、tests
+  resources/models/        全部本地模型（VAD、流式 ASR、SenseVoice、声纹、标点，约 698 MB）
+  locales/  *.dll  *.pak  LICENSE*   Electron 运行时文件
+~~~
+
+历史版本：v1.0.0（首版，启动失败）→ v1.0.1（原生启动器 + userData 回退）→ v1.0.2（SmartScreen 指引 + 残留就绪标记修复）→ v1.0.3（录音权限 / 系统声音回环修复）→ **v1.0.4（录制页转写稳定）**。请使用 v1.0.4；旧版本发布页已加提示。

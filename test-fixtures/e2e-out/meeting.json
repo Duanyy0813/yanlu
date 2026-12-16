@@ -1,8 +1,8 @@
 {
-  "id": "mtg_mxptdtr63ici",
+  "id": "mtg_mxq6adr052t5",
   "title": "智能会议助手 · 产品周会",
-  "startedAt": "2026-12-16T07:33:55.554Z",
-  "endedAt": "2026-12-16T07:34:29.021Z",
+  "startedAt": "2026-12-16T13:35:09.852Z",
+  "endedAt": "2026-12-16T13:35:29.098Z",
   "durationMs": 127836,
   "source": "mic",
   "status": "ready",
@@ -841,10 +841,10 @@
     "followUps": [
       "这个也排进下个迭代"
     ],
-    "generatedAt": "2026-12-16T07:34:29.025Z",
+    "generatedAt": "2026-12-16T13:35:29.103Z",
     "source": "local"
   },
   "summaryError": null,
-  "createdAt": "2026-12-16T07:33:55.554Z",
-  "updatedAt": "2026-12-16T07:34:29.026Z"
+  "createdAt": "2026-12-16T13:35:09.852Z",
+  "updatedAt": "2026-12-16T13:35:29.104Z"
 }

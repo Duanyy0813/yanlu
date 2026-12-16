@@ -1,0 +1,14 @@
+2026-12-16T13:37:17.618Z boot electron=43.3.0 packaged=true execPath=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\言录-runtime.exe userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data notes=[]
+2026-12-16T13:37:17.654Z ready userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data dataDir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data\data
+2026-12-16T13:37:17.677Z media access {"mic":"granted","screen":"granted"}
+2026-12-16T13:37:17.717Z permission-check denied web-app-installation origin= own=true
+2026-12-16T13:37:17.718Z permission-check denied geolocation origin= own=true
+2026-12-16T13:37:17.877Z media status {"mic":"granted","screen":"granted"}
+2026-12-16T13:37:54.377Z renderer[1] [yanlu] audio-inputs {"count":2,"devices":[{"id":"6f07a806","label":"耳机 (3- ROSE OpenFeel) (Bluetooth)"},{"id":"bf6b7c63","label":"麦克风阵列 (网易虚拟音频设备)"}],"probeError":null}
+2026-12-16T13:38:17.461Z permission-request media own=true allowed=true mediaTypes=[]
+2026-12-16T13:38:17.462Z display-media request origin=file:/// video=false audio=true userGesture=true
+2026-12-16T13:38:17.462Z display-media callback done (audio only, loopback)
+2026-12-16T13:38:17.543Z renderer[1] [yanlu] capture-started {"source":"system","label":"System audio","deviceId":"loopback","channelCount":1,"sampleRate":44100,"tracks":1}
+2026-12-16T13:38:17.543Z renderer[2] The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)
+2026-12-16T13:40:06.562Z process exit 0
+2026-12-16T13:40:06.562Z quit

@@ -68,7 +68,7 @@ function main() {
   fs.mkdirSync(path.join(appDir, 'docs'), { recursive: true });
   for (const f of ['architecture.md', 'real-meeting-test.md', 'troubleshooting.md', 'RELEASE_NOTES.md']) { const p = path.join(ROOT, 'docs', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'docs', f)); }
   try { copyDir(path.join(ROOT, 'docs', 'screenshots'), path.join(appDir, 'docs', 'screenshots')); } catch (e) {}
-  try { copyDir(path.join(ROOT, 'docs', 'evidence'), path.join(appDir, 'docs', 'evidence')); } catch (e) {}
+  try { fs.mkdirSync(path.join(appDir, 'docs', 'evidence'), { recursive: true }); for (const f of fs.readdirSync(path.join(ROOT, 'docs', 'evidence'))) { if (/^sha256-.*\.txt$/.test(f)) continue; fs.copyFileSync(path.join(ROOT, 'docs', 'evidence', f), path.join(appDir, 'docs', 'evidence', f)); } } catch (e) {} // 校验和文件不随 zip 分发：zip 自身哈希无法包含在 zip 内
   try { copyDir(path.join(ROOT, 'tests'), path.join(appDir, 'tests'), (s, e) => !/^_|\.out\.txt$|\.err\.txt$|\.py$/.test(e.name)); } catch (e) {}
   try { copyDir(path.join(ROOT, 'test-fixtures', 'real'), path.join(appDir, 'test-fixtures', 'real'), (s, e) => !e.name.startsWith('_') && !e.name.endsWith('.flac')); } catch (e) {}
   try { copyDir(path.join(ROOT, 'test-fixtures', 'e2e-out'), path.join(appDir, 'test-fixtures', 'e2e-out')); } catch (e) {}

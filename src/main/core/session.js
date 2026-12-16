@@ -40,6 +40,9 @@ class RealtimeSession extends EventEmitter {
     this.lastPartial = '';
     this.lastLevelAt = 0;
     this.lastPartialAt = 0;
+    // 当前流式字幕所属的“句子代号”：每次 VAD 断句 +1。
+    // 用于让渲染层判断某条 partial 是否属于刚完成的那一句（离线解码可能落后于下一句的 partial）。
+    this.partialGen = 0;
     this.lastTurnsAt = 0;
     this._turnsTimer = null;
   }
@@ -88,10 +91,12 @@ class RealtimeSession extends EventEmitter {
         const samples = new Float32Array(seg.samples);
         const startMs = Math.round(seg.start / 16);
         const id = ++this.segSeq;
+        const gen = this.partialGen;      // 这一句的流式字幕代号
+        this.partialGen += 1;              // 之后 reset 的流属于下一句
         // 当前句结束：重置流式流，后续是下一句的实时字幕
         try { this.online.reset(this.stream); } catch (e) {}
         this.lastPartial = '';
-        this.queue = this.queue.then(() => this._processSegment({ id, startMs, durationMs: Math.round(samples.length / 16), samples })).catch((e) => this.emit('error', e));
+        this.queue = this.queue.then(() => this._processSegment({ id, startMs, durationMs: Math.round(samples.length / 16), samples, gen })).catch((e) => this.emit('error', e));
       }
     } catch (e) {
       this.emit('error', e);
@@ -103,7 +108,7 @@ class RealtimeSession extends EventEmitter {
     try { text = (this.online.getResult(this.stream).text || '').trim(); } catch (e) {}
     if (text !== this.lastPartial) {
       this.lastPartial = text;
-      this.emit('partial', { text, startMs: this.totalSamples / 16 });
+      this.emit('partial', { text, startMs: this.totalSamples / 16, gen: this.partialGen });
     }
   }
 
@@ -122,7 +127,22 @@ class RealtimeSession extends EventEmitter {
     this.tracker.addSegment({ id: seg.id, embedding, duration: seg.durationMs / 1000 });
     this._rebuildTurns();
     this.emit('segment', seg);            // 调试/诊断
-    this.emit('live', { turns: this.meeting.turns, speakers: this.meeting.speakers });
+    this.emit('live', this._livePayload('segment', { gen: seg.gen }));
+  }
+
+  // 给渲染层用的稳定展示单元：每个 VAD 段一条（已完成的句子）。
+  // 会议纪要 / 导出仍使用归并后的 turns；这里的 segments 只用于录制页逐句稳定上屏：
+  // 灰色“正在识别”行完成后原位转为一条已完成发言，已上屏的句子不再被重排或改写。
+  segmentsView() {
+    const map = this._speakerMap();
+    return this.segResults
+      .filter((s) => s.text)
+      .map((s) => ({ id: s.id, speakerId: map.get(s.id) ?? null, startMs: s.startMs, endMs: s.endMs, text: s.text }))
+      .sort((a, b) => a.startMs - b.startMs);
+  }
+
+  _livePayload(reason, extra) {
+    return { turns: this.meeting.turns, speakers: this.meeting.speakers, segments: this.segmentsView(), reason, ...(extra || {}) };
   }
 
   _speakerMap() {
@@ -157,7 +177,7 @@ class RealtimeSession extends EventEmitter {
   renameSpeaker(id, name) {
     if (!this.tracker.renameSpeaker(id, name)) return null;
     this._rebuildTurns();
-    this.emit('live', { turns: this.meeting.turns, speakers: this.meeting.speakers });
+    this.emit('live', this._livePayload('rename'));
     return this.meeting.speakers;
   }
 
@@ -165,7 +185,7 @@ class RealtimeSession extends EventEmitter {
     const res = this.tracker.mergeSpeakers(sourceId, targetId);
     if (!res) return null;
     this._rebuildTurns();
-    this.emit('live', { turns: this.meeting.turns, speakers: this.meeting.speakers });
+    this.emit('live', this._livePayload('merge'));
     return this.meeting.speakers;
   }
 
