@@ -1,0 +1,13 @@
+node_modules/
+models/
+release/
+data/
+tests/*.out.txt
+tests/*.err.txt
+_*.log
+test-fixtures/real/*.flac
+test-fixtures/real/_*
+test-fixtures/real/raw-16k.wav
+test-fixtures/real/first36MB.flac
+.DS_Store
+Thumbs.db

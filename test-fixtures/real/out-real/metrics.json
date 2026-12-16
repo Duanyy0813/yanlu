@@ -1,0 +1,25 @@
+{
+  "audioSeconds": 180,
+  "feedMs": 45453,
+  "wallMs": 46741,
+  "partialEvents": 158,
+  "gtSegments": 53,
+  "speakers": 4,
+  "turns": 13,
+  "segments": 29,
+  "diarization": {
+    "predSpeakers": 4,
+    "gtSpeakers": 7,
+    "correctSec": 156.6,
+    "totalSec": 163.2,
+    "coverage": 95.9,
+    "mapping": {
+      "spk_3": "005-F",
+      "spk_2": "002-M",
+      "spk_4": "007-M",
+      "spk_1": "006-F"
+    }
+  },
+  "summarySource": "local",
+  "summaryError": null
+}

@@ -1,0 +1,31 @@
+{
+  "name": "yanlu-meeting",
+  "productName": "言录",
+  "version": "1.0.0",
+  "description": "言录 · 本地语音识别、声纹发言人识别与云端纪要的 Windows 会议记录桌面应用",
+  "main": "src/main/main.js",
+  "author": "Yanlu",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/start.js",
+    "setup": "node scripts/setup.js",
+    "test": "node tests/unit.js && node tests/renderer-smoke.js",
+    "test:unit": "node tests/unit.js",
+    "test:renderer": "node tests/renderer-smoke.js",
+    "test:e2e": "node tests/e2e-demo.js",
+    "preview": "node tests/preview-server.js",
+    "make-fixtures": "node scripts/make-fixtures.js",
+    "package": "node scripts/package.js",
+    "test:real": "node tests/e2e-real.js"
+  },
+  "dependencies": {
+    "docx": "^8.5.0",
+    "sherpa-onnx-node": "^2.0.4",
+    "sherpa-onnx-win-x64": "^2.0.4"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "msedge-tts": "^2.1.1"
+  }
+}
