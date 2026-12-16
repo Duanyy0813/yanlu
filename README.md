@@ -31,6 +31,10 @@
 
 ## 下载与发布（v1.0.0）
 
+> **GitHub 发布页**：<https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.0>　|　**源码仓库**：<https://github.com/Duanyy0813/yanlu>
+> 
+> 直接下载：<https://github.com/Duanyy0813/yanlu/releases/download/v1.0.0/yanlu-win-x64-v1.0.0.zip>（GitHub 上资源文件名为 ASCII `yanlu-win-x64-v1.0.0.zip`，与本地 `release/言录-win-x64-v1.0.0.zip` 内容/哈希完全一致）
+
 | 产物（`release/`） | 大小 | 说明 |
 |---|---|---|
 | `言录-win-x64-v1.0.0.zip` | 722.1 MB | 免安装便携版：解压后双击 `言录.exe` 即用（含 Electron 运行时、源码、全部模型） |
@@ -54,6 +58,8 @@ Expand-Archive .\言录-win-x64-v1.0.0.zip -DestinationPath .
 ## 运行
 
 ### 方式 A：便携版（推荐，免安装）
+
+从 GitHub Releases 下载（见上方「下载与发布」），或使用本地 `release/` 目录。
 
 ```text
 release\言录-win-x64\言录.exe        （或双击「启动言录.bat」）
