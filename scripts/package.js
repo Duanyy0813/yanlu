@@ -47,11 +47,17 @@ function main() {
     const p = path.join(ed, 'locales', l); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(DEST, 'locales', l));
   }
   // 重命名主程序
-  fs.renameSync(path.join(DEST, 'electron.exe'), path.join(DEST, '言录.exe'));
+  fs.renameSync(path.join(DEST, 'electron.exe'), path.join(DEST, '言录-runtime.exe'));
+  // 启动器：处理 ELECTRON_RUN_AS_NODE 污染、userData 回退、Chromium 沙箱失败自动重试（--no-sandbox）
+  const launcherSrc = path.join(ROOT, 'scripts', 'yanlu-launcher.exe');
+  if (!fs.existsSync(launcherSrc)) throw new Error('缺少启动器 scripts/yanlu-launcher.exe；请先运行 node scripts/build-launcher.js');
+  fs.copyFileSync(launcherSrc, path.join(DEST, '言录.exe'));
 
   // 2) resources/app：应用源码（package.json 的 main 指向 src/main/main.js）
   const appDir = path.join(DEST, 'resources', 'app');
   fs.mkdirSync(appDir, { recursive: true });
+  fs.mkdirSync(path.join(appDir, 'scripts'), { recursive: true });
+  for (const f of ['launcher.cs', 'build-launcher.js', 'package.js', 'make-zip.py', 'start.js', 'setup.js']) { const q = path.join(ROOT, 'scripts', f); if (fs.existsSync(q)) fs.copyFileSync(q, path.join(appDir, 'scripts', f)); }
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(appDir, 'package.json'));
   copyDir(path.join(ROOT, 'src'), path.join(appDir, 'src'));
   copyDir(path.join(ROOT, 'assets'), path.join(appDir, 'assets'));
@@ -60,7 +66,11 @@ function main() {
     const p = path.join(ROOT, 'test-fixtures', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'test-fixtures', f));
   }
   fs.mkdirSync(path.join(appDir, 'docs'), { recursive: true });
-  for (const f of ['architecture.md']) { const p = path.join(ROOT, 'docs', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'docs', f)); }
+  for (const f of ['architecture.md', 'real-meeting-test.md', 'troubleshooting.md']) { const p = path.join(ROOT, 'docs', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'docs', f)); }
+  try { copyDir(path.join(ROOT, 'docs', 'screenshots'), path.join(appDir, 'docs', 'screenshots')); } catch (e) {}
+  try { copyDir(path.join(ROOT, 'tests'), path.join(appDir, 'tests'), (s, e) => !/^_|\.out\.txt$|\.err\.txt$|\.py$/.test(e.name)); } catch (e) {}
+  try { copyDir(path.join(ROOT, 'test-fixtures', 'real'), path.join(appDir, 'test-fixtures', 'real'), (s, e) => !e.name.startsWith('_') && !e.name.endsWith('.flac')); } catch (e) {}
+  try { copyDir(path.join(ROOT, 'test-fixtures', 'e2e-out'), path.join(appDir, 'test-fixtures', 'e2e-out')); } catch (e) {}
   if (fs.existsSync(path.join(ROOT, 'README.md'))) fs.copyFileSync(path.join(ROOT, 'README.md'), path.join(appDir, 'README.md'));
 
   // 3) node_modules：仅运行时依赖（跳过 jsdom / msedge-tts 等开发依赖）
@@ -84,7 +94,7 @@ function main() {
 
   // 5) 便携版启动脚本 + 说明
   fs.writeFileSync(path.join(DEST, '启动言录.bat'), '@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0言录.exe"\r\n');
-  fs.writeFileSync(path.join(DEST, '使用说明.txt'), ['言录 1.0 便携版', '', '1. 双击「言录.exe」或「启动言录.bat」即可运行，无需安装。', '2. 也可双击「安装言录.bat」：复制到 %LOCALAPPDATA%\\Programs\\言录 并创建桌面快捷方式。', '3. 首次启动会加载本地语音模型（约 3-5 秒），之后可开始录音。', '3. 会议数据保存在：%APPDATA%\\言录\\data（会议 json、可选音频 wav、导出文件）。', '4. 云端纪要需在「设置」中填写 DeepSeek（或任意 OpenAI 兼容服务）API Key；不填则使用本地抽取式纪要。', '5. 云端纪要需在「设置」中填写 DeepSeek（或任意 OpenAI 兼容服务）API Key；不填则使用本地抽取式纪要。', '6. 模型与语音识别全部在本机运行。', '', '详细说明见 RELEASE_NOTES.md；完整方案见 docs\\architecture.md 与 README.md。'].join('\r\n'));
+  fs.writeFileSync(path.join(DEST, '使用说明.txt'), ['言录 1.0.1 便携版（启动修复版）', '', '1. 双击「言录.exe」或「启动言录.bat」即可运行，无需安装。', '   v1.0.1 起：言录.exe 是原生启动器，言录-runtime.exe 才是 Electron 运行时，请保持整个目录完整。', '2. 也可双击「安装言录.bat」：复制到 %LOCALAPPDATA%\\Programs\\言录 并创建桌面快捷方式。', '3. 首次启动会加载本地语音模型（约 3-5 秒），之后可开始录音。', '4. 会议数据保存在：%APPDATA%\\言录\\data（会议 json、可选音频 wav、导出文件）；若该位置不可写，会自动回退到程序目录的 user-data\\data。', '5. 云端纪要需在「设置」中填写 DeepSeek（或任意 OpenAI 兼容服务）API Key；不填则使用本地抽取式纪要。', '6. 模型与语音识别全部在本机运行。', '', '启动失败时：先看同目录 yanlu-launcher.log 与 user-data\\yanlu.log（或 %APPDATA%\\言录\\yanlu.log），', '并阅读 resources\\app\\docs\\troubleshooting.md（启动与故障排查）。', '', '详细说明见 RELEASE_NOTES.md；完整方案见 docs\\architecture.md 与 README.md。'].join('\r\n'));
   // 6) 一键安装脚本（复制到 %LOCALAPPDATA%\Programs\言录 并创建桌面快捷方式）
   const inst = [
     '@echo off', 'chcp 65001 >nul', 'setlocal',

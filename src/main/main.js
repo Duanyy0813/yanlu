@@ -1,5 +1,11 @@
 'use strict';
 // 言录 · Electron 主进程：窗口、菜单、IPC、录音会话调度、存储、导出。
+const __electron = require('electron');
+if (typeof __electron === 'string' || !__electron.app) {
+  // 被以纯 Node 模式拉起（ELECTRON_RUN_AS_NODE=1）：Electron 没有初始化。写日志后退出；请用 言录.exe 启动器。
+  try { require('fs').appendFileSync(require('path').join(require('os').tmpdir(), 'yanlu-run-as-node.log'), new Date().toISOString() + ' started in ELECTRON_RUN_AS_NODE mode (exit 78)\n'); } catch (e) {}
+  process.exit(78);
+}
 // 渲染进程只负责界面与麦克风采集；语音识别、声纹、纪要、导出全部在主进程完成。
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, session: electronSession } = require('electron');
 const path = require('path');
@@ -12,8 +18,56 @@ const { toMarkdown, buildDocx, safeFileName, clock } = require('./core/export.js
 const { generateSummary } = require('./core/summary.js');
 const { parseWav } = require('./core/wav.js');
 
+try { app.setName('言录'); } catch (e) {}
 const APP_ROOT = path.join(__dirname, '..', '..');
 const isDev = !app.isPackaged;
+
+// ---------- 启动自检（v1.0.1）：userData 可写性 / 启动日志 ----------
+// 受限环境（如 DSH 沙箱、受限令牌、只读介质）里默认的 %APPDATA%\言录 可能无法写入，
+// Chromium 的 profile 初始化会直接失败、whenReady 永远不会 resolve。
+// 这里必须在 whenReady 之前实测一次写探测；不可写就按顺序换到可写目录。
+function isWritableDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, '.yanlu-write-probe-' + process.pid);
+    fs.writeFileSync(probe, 'ok');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (e) { return false; }
+}
+const startupInfo = { notes: [], fallbackUserData: null };
+(function resolveUserData() {
+  try {
+    const pref = process.env.YANLU_USER_DATA_DIR;
+    if (pref) {
+      if (isWritableDir(pref)) { app.setPath('userData', pref); return; }
+      startupInfo.notes.push('YANLU_USER_DATA_DIR 不可写：' + pref);
+    }
+    const cur = app.getPath('userData');
+    if (isWritableDir(cur)) return;
+    startupInfo.notes.push('默认 userData 不可写：' + cur);
+    const candidates = [
+      path.join(path.dirname(process.execPath), 'user-data'),
+      path.join(os.tmpdir(), 'yanlu-user-data'),
+      path.join(os.homedir(), '.yanlu', 'user-data'),
+    ];
+    for (const c of candidates) {
+      if (isWritableDir(c)) { app.setPath('userData', c); startupInfo.fallbackUserData = c; return; }
+    }
+    startupInfo.notes.push('所有候选 userData 目录都不可写');
+  } catch (e) { startupInfo.notes.push('userData 自检异常：' + (e && e.message)); }
+})();
+
+// 启动日志：写到 userData\yanlu.log（若不可写则退到临时目录）。排查「无法启动」时先看它。
+function startupLogPath() {
+  try { const d = app.getPath('userData'); fs.mkdirSync(d, { recursive: true }); return path.join(d, 'yanlu.log'); } catch (e) { return path.join(os.tmpdir(), 'yanlu.log'); }
+}
+function startupLog(msg) {
+  try { fs.appendFileSync(startupLogPath(), new Date().toISOString() + ' ' + msg + '\n'); } catch (e) {}
+}
+startupLog('boot electron=' + process.versions.electron + ' packaged=' + app.isPackaged + ' execPath=' + process.execPath + ' userData=' + app.getPath('userData') + (startupInfo.fallbackUserData ? ' (fallback)' : '') + ' notes=' + JSON.stringify(startupInfo.notes));
+process.on('uncaughtException', (e) => { startupLog('uncaughtException ' + (e && e.stack || e)); });
+process.on('unhandledRejection', (e) => { startupLog('unhandledRejection ' + (e && e.stack || e)); });
 
 let mainWindow = null;
 let storage = null;
@@ -340,17 +394,26 @@ function registerIpc() {
 // ---------- 生命周期 ----------
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
-  app.quit();
+  startupLog('second instance: another 言录 instance is already running');
+  try { fs.writeFileSync(path.join(app.getPath('userData'), '.yanlu-already-running'), String(Date.now())); } catch (e) {}
+  app.exit(42); // 42：已有实例在运行；启动器据此直接退出，不再重试
 } else {
   app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });
   app.whenReady().then(() => {
+    startupLog('ready userData=' + app.getPath('userData') + ' dataDir=' + dataDir());
+    try { fs.writeFileSync(path.join(app.getPath('userData'), '.yanlu-ready'), String(Date.now())); } catch (e) {}
     storage = new Storage(dataDir());
     registerIpc();
     buildMenu();
     createWindow();
     if (!app.isPackaged && process.env.YANLU_DEVTOOLS === '1') mainWindow.webContents.openDevTools({ mode: 'detach' });
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+    app.on('render-process-gone', (_e, wc, details) => startupLog('render-process-gone ' + JSON.stringify(details)));
+    app.on('child-process-gone', (_e, details) => startupLog('child-process-gone ' + JSON.stringify(details)));
+    if (mainWindow) mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) => startupLog('did-fail-load ' + code + ' ' + desc + ' ' + url));
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('quit', () => startupLog('quit'));
+  process.on('exit', (code) => startupLog('process exit ' + code));
   app.on('before-quit', () => { try { if (active) active.session.finalized = true; } catch (e) {} });
 }

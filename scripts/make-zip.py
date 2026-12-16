@@ -5,7 +5,10 @@ import os, sys, zipfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "release", "言录-win-x64")
-OUT = os.path.join(ROOT, "release", "言录-win-x64-v1.0.0.zip")
+import json
+with open(os.path.join(ROOT, "package.json"), "r", encoding="utf-8") as _f:
+    _VER = json.load(_f)["version"]
+OUT = os.path.join(ROOT, "release", "言录-win-x64-v%s.zip" % _VER)
 
 def main():
     if not os.path.isdir(SRC):

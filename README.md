@@ -29,30 +29,33 @@
 
 其余截图：`docs/screenshots/00-home.png`（首页）、`07-transcript.png`（逐字稿）。
 
-## 下载与发布（v1.0.0）
+## 下载与发布（v1.0.1 · 启动修复版）
 
-> **GitHub 发布页**：<https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.0>　|　**源码仓库**：<https://github.com/Duanyy0813/yanlu>
+> **GitHub 发布页**：<https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.1>　|　**源码仓库**：<https://github.com/Duanyy0813/yanlu>
 > 
-> 直接下载：<https://github.com/Duanyy0813/yanlu/releases/download/v1.0.0/yanlu-win-x64-v1.0.0.zip>（GitHub 上资源文件名为 ASCII `yanlu-win-x64-v1.0.0.zip`，与本地 `release/言录-win-x64-v1.0.0.zip` 内容/哈希完全一致）
+> 直接下载：<https://github.com/Duanyy0813/yanlu/releases/download/v1.0.1/yanlu-win-x64-v1.0.1.zip>（GitHub 上资源文件名为 ASCII `yanlu-win-x64-v1.0.1.zip`，与本地 `release/言录-win-x64-v1.0.0.zip` 内容/哈希完全一致）
 
 | 产物（`release/`） | 大小 | 说明 |
 |---|---|---|
-| `言录-win-x64-v1.0.0.zip` | 722.1 MB | 免安装便携版：解压后双击 `言录.exe` 即用（含 Electron 运行时、源码、全部模型） |
+| `言录-win-x64-v1.0.1.zip` | 约 722 MB | 免安装便携版：解压后双击 `言录.exe` 即用（含 Electron 运行时、源码、全部模型） |
 | `言录-win-x64/` | 约 1.04 GB | 同版本已解压目录，可直接运行 |
-| `RELEASE_NOTES.md` | — | 发布说明：功能、验证数据、已知限制、许可 |
+| `RELEASE_NOTES.md` | — | v1.0.1 发布说明：启动修复、验证数据、已知限制、许可 |
 | `SHA256SUMS.txt` | — | 发布包校验值 |
+| `docs/troubleshooting.md` | — | 启动与故障排查（日志位置、原因表、手动启动） |
 
 **SHA-256（zip）**：见 `release/SHA256SUMS.txt`（唯一权威校验值；因 zip 内含本 README，自引用哈希会循环，故不写在这里）。
 
 ```powershell
-Get-FileHash .\言录-win-x64-v1.0.0.zip -Algorithm SHA256   # 与 release\SHA256SUMS.txt 中记录的值比对
-Expand-Archive .\言录-win-x64-v1.0.0.zip -DestinationPath .
+Get-FileHash .\言录-win-x64-v1.0.1.zip -Algorithm SHA256   # 与 release\SHA256SUMS.txt 中记录的值比对
+Expand-Archive .\言录-win-x64-v1.0.1.zip -DestinationPath .
 .\言录-win-x64\言录.exe
 ```
 
 也可以解压后双击 `言录-win-x64\安装言录.bat`：复制到 `%LOCALAPPDATA%\Programs\言录` 并创建桌面快捷方式（无需管理员权限）；`启动言录.bat` 直接启动便携版。
 
-> v1.0.0 发布要点：zip 由 Python zipfile 生成（UTF-8 文件名标记），解压中文路径不乱码；`node_modules` 已精简（1062 条目，最长路径 205 字符，避免 Windows MAX_PATH）；安装脚本、RELEASE_NOTES 与校验值齐备。**exe 未代码签名**，首次运行可能遇到 SmartScreen「更多信息 → 仍要运行」。
+> **v1.0.1 修复「无法启动」**：新增原生启动器 `言录.exe`（Electron 运行时改名 `言录-runtime.exe`）；启动前清除 `ELECTRON_RUN_AS_NODE`、自动挑选可写 userData（`%APPDATA%\言录` → 程序目录 `user-data` → `%TEMP%`）、按「普通 → `--no-sandbox` → 兼容模式」自动重试，并写 `yanlu-launcher.log` / `yanlu.log`。详见 [docs/troubleshooting.md](docs/troubleshooting.md) 与 [RELEASE_NOTES](docs/RELEASE_NOTES.md)。**exe 未代码签名**，首次运行可能遇到 SmartScreen「更多信息 → 仍要运行」。
+>
+> v1.0.0 的 zip 由 Python zipfile 生成（UTF-8 文件名标记，解压中文路径不乱码）；`node_modules` 已精简（最长路径 205 字符，避免 Windows MAX_PATH）。**从 v1.0.0 升级请整体替换目录**，不要只换 exe。
 
 ---
 ## 运行
@@ -67,7 +70,7 @@ release\言录-win-x64\言录.exe        （或双击「启动言录.bat」）
 
 `release/言录-win-x64` 已经是完整可运行目录（约 1.1 GB）：Electron 运行时 + 源码 + 约 730 MB 本地语音模型，双击即可启动，无需 Node.js。可以整个目录拷到别的 Windows 机器运行。
 
-> 说明：本仓库当前环境（DSH 沙箱）禁止 Electron 启动所需的命名管道，**桌面窗口未能在本机实机启动**；便携版按 Electron 规范组装，主进程 / preload / 渲染层逻辑经单元测试、jsdom 冒烟、真实 Chromium（Edge）截图三种方式验证，详见「测试与验证」。在普通 Windows 桌面双击 `言录.exe` 即可。
+> 说明（v1.0.1）：`言录.exe` 是原生启动器，`言录-runtime.exe` 是 Electron 运行时。若启动异常，请先看 `言录-win-x64\yanlu-launcher.log` 与 `<userData>\yanlu.log`，并参照 [docs/troubleshooting.md](docs/troubleshooting.md)。构建环境（DSH 沙箱）会拦截 Chromium 子进程命名管道，**本环境仍无法让窗口常驻**（主进程已能到 `ready` 并初始化数据目录，约 5.7 s 后被宿主以 mojo `0x5` 杀死）；主进程 / preload / 渲染层逻辑经单元测试、jsdom 冒烟、启动冒烟（mock Electron）与真实 Chromium（Edge）截图验证。在普通 Windows 桌面双击 `言录.exe` 即可；若仍失败，请反馈两份日志。
 
 ### 方式 B：源码运行
 
@@ -121,15 +124,18 @@ yanlu/
 │  └─ renderer/                 纯 HTML/CSS/JS 无框架 SPA
 │     ├─ index.html / styles.css / app.js（视图 + 路由 + 状态 + 事件）
 │     └─ mock.js                浏览器预览用 Mock（window.yanlu 不存在时启用）
-├─ scripts/                     start.js / setup.js / package.js / make-fixtures.js
-├─ tests/                       unit.js / renderer-smoke.js / e2e-demo.js / e2e-real.js / preview-server.js
+├─ scripts/                     start.js / setup.js / package.js / make-zip.py / make-fixtures.js
+│  └─ launcher.cs / build-launcher.js / yanlu-launcher.exe   原生启动器（v1.0.1）
+├─ tests/                       unit.js / renderer-smoke.js / startup-smoke.js / e2e-demo.js / e2e-real.js / preview-server.js
 ├─ test-fixtures/               meeting-demo.wav（128 秒三人会议语料）、demo-meeting.json、e2e-out/
 │  └─ real/                     真实会议音频 raw-16k.wav（AISHELL-4 180 s）+ RTTM 真值 + out-real/ 结果
 ├─ assets/demo-voices.json      示例声纹库
 ├─ docs/architecture.md         实现方案（技术选型、模块划分、数据流、核心代码）
 ├─ docs/screenshots/            界面截图
 ├─ docs/real-meeting-test.md    真实公开会议音频端到端测试报告
-└─ release/言录-win-x64/        便携版（打包产物）
+├─ docs/troubleshooting.md      启动与故障排查（v1.0.1）
+├─ docs/RELEASE_NOTES.md        当前版本发布说明
+└─ release/言录-win-x64/        便携版（打包产物：言录.exe 启动器 + 言录-runtime.exe）
 ```
 
 ## 技术选型（一句话版）
@@ -227,16 +233,18 @@ npm run preview       # 浏览器预览 http://127.0.0.1:4321/  （Mock 数据�
   > 「那很好。纪要部分呢？会议结束之后，能不能直接生成一份可以发给所有人的文档。」
   产出 `test-fixtures/e2e-out/meeting.json`、`meeting.md`、`会议纪要.docx`（可直接打开）。本地纪要得到 4 项决议、4 项行动项（负责人 / 截止时间）。
 - `tests/renderer-smoke.js`：jsdom 载入真实 `app.js` + `mock.js`，27 项渲染冒烟 **全部 PASS**（首页 / 纪要 / 声纹库 / 设置 / 录音 / 整理中 / 运行示例 / 行动项状态切换）。
+- `tests/startup-smoke.js`（v1.0.1 新增）：mock Electron 加载**真实** `src/main/main.js`，走完 `whenReady` → 创建窗口 → `loadFile` → 26 个 IPC handler → `demo:run` → 导出 MD / docx，**20 项全过**。
+- v1.0.1 启动器实跑（本构建环境）：`言录.exe` 尝试 1 失败 → 尝试 2 `--no-sandbox` → 主进程日志出现 `ready`，`data/{meetings,exports}` 已创建；约 5.7 s 后被宿主沙箱以 `platform_channel.cc:108 ... 拒绝访问 (0x5)` 杀死，窗口未能常驻（见下）。
 - `tests/e2e-real.js`：**真实公开中文会议音频**（AISHELL-4 test `L_R004S03C01`，0–180 s，家长会对话，从 hf-mirror 下载，文件在 `test-fixtures/real/`）跑通导入 → VAD 切段 → 流式字幕 → 离线转写 → 声纹 → 本地纪要 → 导出。结果：13 轮 / 29 段 / 4 簇，3 位主要发言人正确分开（时长覆盖 **95.9%**，近似 DER 8.2%），转写可读但有近音错字，无 Key 的本地纪要仅 1 条误判行动项。详情见 [docs/real-meeting-test.md](docs/real-meeting-test.md)。
 - 界面截图：用 **Microsoft Edge（真实 Chromium）** 打开 `tests/preview-server.js` 静态服务逐页截图（`docs/screenshots/`，2560×1380），验证了布局、中文字体、滚动、行动项表、逐字稿。
-- 便携版：`release/言录-win-x64` 已生成（1.10 GB），打包后的 `resources/app/node_modules` 用 Node 验证可正常 `require("sherpa-onnx-node")`、`docx`、`engine.js`。
+- 便携版：`release/言录-win-x64` 已生成（约 1.04 GB），打包后的 `resources/app/node_modules` 用 Node 验证可正常 `require("sherpa-onnx-node")`、`docx`、`engine.js`。v1.0.1 结构：`言录.exe`=原生启动器，`言录-runtime.exe`=Electron 43.3.0。
 
 **尚未验证 / 已知限制**
 
-- ⚠️ 本环境（DSH 沙箱）禁止子进程创建命名管道，Electron 无法在此处真正弹出窗口（mojo `PlatformChannel` 拒绝访问）。因此**麦克风实采、系统声音 loopback、真实窗口 IPC、保存对话框** 这些依赖 Electron 运行时的路径未在真实窗口里点过；请在普通 Windows 桌面上双击 `release/言录-win-x64/言录.exe` 确认。
+- ⚠️ 本环境（DSH 沙箱）的「部分沙箱」会拦截 Chromium 子进程命名管道（mojo `PlatformChannel` 拒绝访问 0x5），连 `--no-sandbox` / `--single-process` / Electron 33 也无法让窗口常驻；v1.0.1 启动器能让主进程走到 `ready` 并创建数据目录，但约 5.7 s 后仍被宿主杀死。因此**麦克风实采、系统声音 loopback、真实窗口 IPC、保存对话框** 这些依赖 Electron 运行时的路径未在真实窗口里点过；请在普通 Windows 桌面上双击 `release/言录-win-x64/言录.exe` 确认。若仍失败，见 [docs/troubleshooting.md](docs/troubleshooting.md) 并反馈两份日志。
 - 云端纪要的 prompt / 请求 / 解析路径已实现并有「测试连接」；本环境没有 DeepSeek API Key，未做真实联网生成，e2e 走的是本地兜底。
 - 本地抽取式纪要基于规则，质量明显弱于 LLM：要点可能抓到口语片段、行动项可能把问句当承诺（建议配置 API Key 或在设置里「重新生成」）。
-- 声纹是单模型 embedding 聚类：需要一段 ≥2 s 的发言建立锚点；音色相近或串音时可能并错，用界面「改名 / 合并」或登记声纹库可纠正；短句（<1 s）置信度低。
+- 声纹是单模型 embedding 聚类：需要一段 ≥1.5 s 的发言建立锚点；音色相近或串音时可能并错，用界面「改名 / 合并」或登记声纹库可纠正；短句（<1 s）置信度低。
 - 导入音频仅支持 WAV（16-bit PCM 或可解析格式）；其他格式请先转 WAV。
 - 说话人在「句子结束」后才确定，流式 intermediate 字幕不标发言人；跨句打断时按 VAD 切段顺序归并。
 - 仅 Windows 优化（系统声音 loopback、DPAPI、打包脚本）；其他平台未验证。
