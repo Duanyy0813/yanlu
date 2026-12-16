@@ -4,11 +4,20 @@
 
 发布日期：2026-12-16　|　平台：Windows 10/11 x64　|　版本：1.0.0
 
+**GitHub 发布页**：https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.0　|　**源码仓库**：https://github.com/Duanyy0813/yanlu
+
+GitHub Release 附件（文件名用 ASCII 以兼容各平台浏览器/工具）：
+
+- `yanlu-win-x64-v1.0.0.zip`（757,215,921 字节，与本地 `release/言录-win-x64-v1.0.0.zip` 字节完全一致，SHA-256 相同）
+- `SHA256SUMS.txt`
+
+直链：https://github.com/Duanyy0813/yanlu/releases/download/v1.0.0/yanlu-win-x64-v1.0.0.zip  
+校验：https://github.com/Duanyy0813/yanlu/releases/download/v1.0.0/SHA256SUMS.txt
 ## 发布产物
 
 | 文件 | 大小 | 说明 |
 |---|---|---|
-| `言录-win-x64-v1.0.0.zip` | 757,215,921 字节（约 722 MB） | 免安装便携版（解压即用，含 Electron 运行时、源码与全部本地模型） |
+| `言录-win-x64-v1.0.0.zip`（GitHub 附件 `yanlu-win-x64-v1.0.0.zip`） | 757,215,921 字节（约 722 MB） | 免安装便携版（解压即用，含 Electron 运行时、源码与全部本地模型） |
 | `言录-win-x64/` | 约 1.04 GB | 已解压的同版本便携目录，可直接运行 |
 | `SHA256SUMS.txt` | — | 发布包校验值 |
 
