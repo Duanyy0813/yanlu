@@ -47,11 +47,11 @@ const api = {
   resetDemo: () => ipcRenderer.invoke('demo:reset'),
   // 事件订阅
   onEvent: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-  // 系统音频录制（Windows loopback），返回 MediaStream；调用方负责清理
-  captureSystemAudio: async () => {
-    // 由主进程的 display-media handler 提供 loopback 音轨
-    return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-  },
+  // 录音权限状态 / 打开 Windows 麦克风隐私设置
+  getMediaStatus: () => ipcRenderer.invoke('media:status'),
+  openMicSettings: () => ipcRenderer.invoke('app:openMicSettings'),
+  // 注意：系统声音采集不再经过 preload。contextBridge 不能传递 MediaStream，
+  // 由渲染层主世界直接调用 navigator.mediaDevices.getDisplayMedia({ video: false, audio: true })。
 };
 
 contextBridge.exposeInMainWorld('yanlu', api);

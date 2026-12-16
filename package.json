@@ -1,7 +1,7 @@
 {
   "name": "yanlu-meeting",
   "productName": "言录",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "言录 · 本地语音识别、声纹发言人识别与云端纪要的 Windows 会议记录桌面应用",
   "main": "src/main/main.js",
   "author": "Yanlu",

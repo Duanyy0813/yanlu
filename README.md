@@ -29,38 +29,42 @@
 
 其余截图：`docs/screenshots/00-home.png`（首页）、`07-transcript.png`（逐字稿）。
 
-**真实桌面启动验证（v1.0.2）**：`docs/screenshots/10-smartscreen.png`（双击后出现的 SmartScreen 蓝窗，点「运行」）、`11-v1.0.2-running.png`（进入主界面）、`12-v1.0.2-relaunch.png`（带残留就绪标记的第二次启动成功）。详见 [docs/troubleshooting.md](docs/troubleshooting.md) §2。
+**真实桌面启动验证（v1.0.2）**：`docs/screenshots/10-smartscreen.png`（双击后出现的 SmartScreen 蓝窗，点「运行」）、`11-v1.0.2-running.png`（进入主界面）、`12-v1.0.2-relaunch.png`（带残留就绪标记的第二次启动成功）。
 
-## 下载与发布（v1.0.2 · 启动修复版 · 真实桌面已验证）
+**真实桌面录音验证（v1.0.3）**：`13-v1.0.3-home.png`（主界面）、`14-v1.0.3-new-meeting.png`（新建会议弹窗 + 麦克风设备列表）、`15-v1.0.3-system-recording.png`（系统声音回环录音 + 实时字幕）、`16-v1.0.3-mic-recording.png` / `17-v1.0.3-mic-array.png` / `18-v1.0.3-mic-audio-test.png`（麦克风）、`19-v1.0.3-settings-mic.png`（设置页权限状态）。详见 [docs/troubleshooting.md](docs/troubleshooting.md) §2–3。
 
-> **GitHub 发布页**：<https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.2>　|　**源码仓库**：<https://github.com/Duanyy0813/yanlu>
+## 下载与发布（v1.0.3 · 录音权限修复版 · 真实桌面已验证）
+
+> **GitHub 发布页**：<https://github.com/Duanyy0813/yanlu/releases/tag/v1.0.3>　|　**源码仓库**：<https://github.com/Duanyy0813/yanlu>
 >
-> 直接下载：<https://github.com/Duanyy0813/yanlu/releases/download/v1.0.2/yanlu-win-x64-v1.0.2.zip>（GitHub 上资源文件名用 ASCII；与本地 `release/言录-win-x64-v1.0.2.zip` 字节一致）
+> 直接下载：<https://github.com/Duanyy0813/yanlu/releases/download/v1.0.3/yanlu-win-x64-v1.0.3.zip>（GitHub 上资源文件名用 ASCII `yanlu-win-x64-v1.0.3.zip`；与本地 `release/言录-win-x64-v1.0.3.zip` 字节一致）
 
 | 产物（`release/`） | 大小 | 说明 |
 |---|---|---|
-| `言录-win-x64-v1.0.2.zip` | 约 722 MB | 免安装便携版：解压后双击 `言录.exe` 即用（含 Electron 运行时、源码、全部模型） |
-| `言录-win-x64/` | 约 1.04 GB | 同版本已解压目录，可直接运行 |
-| `RELEASE_NOTES.md` | — | v1.0.2 发布说明：SmartScreen 与残留标记修复、真实桌面验证、已知限制、许可 |
+| `言录-win-x64-v1.0.3.zip` | 约 726 MB | 免安装便携版：解压后双击 `言录.exe` 即用（含 Electron 运行时、源码、全部模型、文档） |
+| `言录-win-x64/` | 约 1.05 GB | 同版本已解压目录，可直接运行 |
+| `RELEASE_NOTES.md` | — | v1.0.3 发布说明：录音权限修复的根因、真机验证、已知限制、许可 |
 | `SHA256SUMS.txt` | — | 发布包校验值 |
-| `docs/troubleshooting.md` | — | 启动与故障排查（SmartScreen、残留标记 bug、日志位置、原因表、手动启动） |
+| `docs/troubleshooting.md` | — | 启动与录音故障排查（SmartScreen、残留标记、录音权限/设备/错误文案、日志位置） |
 
 **SHA-256（zip）**：见 `release/SHA256SUMS.txt`（唯一权威校验值；因 zip 内含本 README，自引用哈希会循环，故不写在这里）。
 
 ```powershell
-Get-FileHash .\言录-win-x64-v1.0.2.zip -Algorithm SHA256   # 与 release\SHA256SUMS.txt 中记录的值比对
-Expand-Archive .\言录-win-x64-v1.0.2.zip -DestinationPath .
+Get-FileHash .\言录-win-x64-v1.0.3.zip -Algorithm SHA256   # 与 release\SHA256SUMS.txt 中记录的值比对
+Expand-Archive .\言录-win-x64-v1.0.3.zip -DestinationPath .
 .\言录-win-x64\言录.exe
 ```
 
-也可以解压后双击 `言录-win-x64\安装言录.bat`：复制到 `%LOCALAPPDATA%\Programs\言录` 并创建桌面快捷方式（无需管理员权限）；`启动言录.bat` 直接启动便携版。
+也可以解压后双击 `言录-win-x64\安装言录.bat`：复制到 `%LOCALAPPDATA%\Programs\言录` 并创建桌面快捷方式（无需管理员权限）；`启动言录.bat` 直接启动便携版。**升级请整体替换目录**，不要只换 exe。
 
-> **v1.0.2 修复「双击 言录.exe 没反应 / 闪退」**（已在本机真实桌面验证）：
-> 1. **第一道拦截是 Windows Defender SmartScreen 蓝窗**：本机显示「目前无法访问 Microsoft Defender SmartScreen / 检查你的 Internet 连接…发布者未知 应用：言录.exe」，按钮「运行」/「不运行」——**请点「运行」**（不要点「不运行」或直接关窗）；若是经典蓝框「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。因为 exe 未做代码签名，这个提示是正常的。截图见 `docs/screenshots/10-smartscreen.png`。**点「运行」后约 1 秒就能看到主界面**（截图 11）。
-> 2. **v1.0.1 残留就绪标记 bug**：第一次启动成功后留下的 `user-data\.yanlu-ready` 没被清掉，下一次启动在尝试 1 失败 250 ms 后看到旧标记就误判成功直接退出、不再尝试 `--no-sandbox`。v1.0.2 每次尝试前先删旧标记，只认本次尝试新写出的标记（`main.js` 启动时也会清理）。本机第二次启动日志出现 `cleared stale ready marker before attempt 1` → 重新尝试 2 → 再次进入主界面（截图 12）。
-> 3. 启动架构不变：`言录.exe` 是 9 KB 原生启动器（清 `ELECTRON_RUN_AS_NODE`、自动选可写 userData：`%APPDATA%\言录` → 程序目录 `user-data` → `%TEMP%`、按「普通 → `--no-sandbox` → 兼容模式」自动重试、写 `yanlu-launcher.log` / `yanlu.log`）；`言录-runtime.exe` 是 Electron 43.3.0 运行时。
+> **v1.0.3 修复「新建会议提示没有录音权限 / 无法开始录音」**（已在本机真实桌面验证，2026-12-16 20:44–20:50）：
+> 1. **系统声音**：v1.0.2 在 preload 里请求了 `getDisplayMedia({video:true,audio:true})`，本机屏幕视频源起不来 → `NotReadableError: Could not start video source`，又被统一错误文案说成「请检查系统录音权限」，错误对象还变成了 `[object Object]`。v1.0.3 改为在渲染层主世界请求 **audio-only 回环**（`video:false, audio:true`），主进程只回 `{audio:"loopback"}`、不取屏幕画面、不采画面。实测：选「系统声音」→ 开始录音 → 进入录音页，00:02 时有波形与实时字幕（截图 15）。
+> 2. **MediaStream 不能跨 contextBridge**：试过在 preload 里 `getDisplayMedia` 再返回，渲染层报 `stream.getAudioTracks is not a function`；因此系统声音必须在渲染层直接调用，preload 不再转交流。
+> 3. **权限与设备**：主进程新增 `setPermissionRequestHandler/setPermissionCheckHandler`（只允许本应用窗口的 media / audioCapture / display-capture）；新增 `media:status` IPC；新建会议弹窗增加**麦克风设备下拉**（实测列出 2 个真实设备，选「麦克风阵列」后成功启动采集）；采集约束失败自动回退；错误按 `DOMException.name` 分类（不再一律说权限）；设置页显示「麦克风权限：已允许（系统设置）」。
+> 4. **修 v1.0.3 时又发现**：重写后的新建会议弹窗把 `$$` 误写成 `$`，`forEach` 抛错导致弹窗卡住、开始按钮失效、设备列表不加载；已改为 `$$` 并新增 **7 项** jsdom 回归断言（renderer-smoke 27 → 34 项全过）。
+> 5. **v1.0.2 的启动修复保留**：SmartScreen 蓝窗请点「运行」（截图 10）；v1.0.1 的残留 `.yanlu-ready` 误判 bug 已在 v1.0.2 修复（每次尝试前清旧 marker，只认本次新写出的）；启动器仍会自动回退 `--no-sandbox` 并写日志。
 >
-> v1.0.2 的 zip 由 Python zipfile 生成（UTF-8 文件名标记，解压中文路径不乱码）；`node_modules` 已精简（最长路径 205 字符，避免 Windows MAX_PATH）。**从 v1.0.0 / v1.0.1 升级请整体替换目录**，不要只换 exe。
+> 详见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) 与 [docs/troubleshooting.md](docs/troubleshooting.md) §2（录音）/ §0（SmartScreen）。
 
 ---
 ## 运行
@@ -75,7 +79,9 @@ release\言录-win-x64\言录.exe        （或双击「启动言录.bat」）
 
 `release/言录-win-x64` 已经是完整可运行目录（约 1.1 GB）：Electron 运行时 + 源码 + 约 730 MB 本地语音模型，双击即可启动，无需 Node.js。可以整个目录拷到别的 Windows 机器运行。
 
-> 说明（v1.0.2）：`言录.exe` 是原生启动器（9 KB），`言录-runtime.exe` 是 Electron 运行时。**首次启动请留意 SmartScreen 蓝窗并点「运行」**（截图 10）；若启动异常，请先看 `言录-win-x64\yanlu-launcher.log` 与 `<userData>\yanlu.log`，并参照 [docs/troubleshooting.md](docs/troubleshooting.md)。2026-12-16 已在用户这台 Windows 的真实桌面实测：资源管理器双击 `言录.exe` → SmartScreen 点「运行」→ 主窗口「言录 · 会议发言记录」出现（1860×1192，截图 11）；关闭后（旧标记仍在）再次启动成功（截图 12）；`process exit 0` 干净退出。从 DSH 受管终端直接拉起的 Electron 仍会被宿主沙箱在约 5.7 s 后以 mojo `0x5` 杀死，请从资源管理器启动；若仍失败，请反馈两份日志。
+> 说明（v1.0.3）：`言录.exe` 是原生启动器（9 KB），`言录-runtime.exe` 是 Electron 运行时。**首次启动请留意 SmartScreen 蓝窗并点「运行」**（截图 10）；若启动异常，请先看 `言录-win-x64\yanlu-launcher.log` 与 `<userData>\yanlu.log`，并参照 [docs/troubleshooting.md](docs/troubleshooting.md)。2026-12-16 已在用户这台 Windows 的真实桌面实测：资源管理器双击 `言录.exe` → SmartScreen 点「运行」→ 主窗口「言录 · 会议发言记录」出现（1860×1192）；关闭后再次启动成功。
+>
+> v1.0.3 又在同一真实桌面实测录音：新建会议弹窗列出 2 个麦克风 → 选「系统声音」→ 进入录音页（00:02、波形、实时字幕）→ 点「放弃本次记录」未保存；选麦克风（默认蓝牙耳机 / 麦克风阵列）也能进入录音页且无权限错误（本机默认蓝牙耳机没有声学输入，波形平；换阵列并试播后仍未见信号，属于设备/输出路由，详见 troubleshooting §3）。**从 DSH 受管终端直接拉起的 Electron 仍会被宿主沙箱在约 5.7 s 后以 mojo `0x5` 杀死，请从资源管理器启动**；若仍失败，请反馈两份日志。
 
 ### 方式 B：源码运行
 
@@ -130,7 +136,7 @@ yanlu/
 │     ├─ index.html / styles.css / app.js（视图 + 路由 + 状态 + 事件）
 │     └─ mock.js                浏览器预览用 Mock（window.yanlu 不存在时启用）
 ├─ scripts/                     start.js / setup.js / package.js / make-zip.py / make-fixtures.js
-│  └─ launcher.cs / build-launcher.js / yanlu-launcher.exe   原生启动器（v1.0.2）
+│  └─ launcher.cs / build-launcher.js / yanlu-launcher.exe   原生启动器（v1.0.3）
 ├─ tests/                       unit.js / renderer-smoke.js / startup-smoke.js / e2e-demo.js / e2e-real.js / preview-server.js
 ├─ test-fixtures/               meeting-demo.wav（128 秒三人会议语料）、demo-meeting.json、e2e-out/
 │  └─ real/                     真实会议音频 raw-16k.wav（AISHELL-4 180 s）+ RTTM 真值 + out-real/ 结果
@@ -138,7 +144,9 @@ yanlu/
 ├─ docs/architecture.md         实现方案（技术选型、模块划分、数据流、核心代码）
 ├─ docs/screenshots/            界面截图
 ├─ docs/real-meeting-test.md    真实公开会议音频端到端测试报告
-├─ docs/troubleshooting.md      启动与故障排查（v1.0.2，含真实桌面实测）
+├─ docs/troubleshooting.md      启动与录音故障排查（v1.0.3，含真实桌面实测）
+├─ docs/evidence/               v1.0.2 启动与 v1.0.3 录音的真机日志摘录
+├─ docs/RELEASE_NOTES.md        v1.0.3 发布说明
 ├─ docs/RELEASE_NOTES.md        当前版本发布说明
 └─ release/言录-win-x64/        便携版（打包产物：言录.exe 启动器 + 言录-runtime.exe）
 ```
@@ -224,7 +232,7 @@ feed(samples) {
 ## 测试与验证
 
 ```bash
-npm test              # 33 项单元断言 + 27 项渲染层 jsdom 冒烟
+npm test              # 33 项单元断言 + 34 项渲染层 jsdom 冒烟（含 v1.0.3 新增 7 项新建会议弹窗回归）
 npm run test:e2e      # 真实模型跑完整 128 秒三人会议（无 GUI），落盘纪要 JSON / MD / DOCX
 npm run test:real     # 真实公开会议音频 180 秒端到端 + RTTM 说话人评分（test-fixtures/real）
 npm run preview       # 浏览器预览 http://127.0.0.1:4321/  （Mock 数据，?view=home|meeting|recording|processing|voices|settings）
@@ -237,17 +245,19 @@ npm run preview       # 浏览器预览 http://127.0.0.1:4321/  （Mock 数据�
   > 「本地的流式识别基本是准实时的延迟在一秒以内。每句话结束后，我们还会再做一次离线精修，加上标点。」
   > 「那很好。纪要部分呢？会议结束之后，能不能直接生成一份可以发给所有人的文档。」
   产出 `test-fixtures/e2e-out/meeting.json`、`meeting.md`、`会议纪要.docx`（可直接打开）。本地纪要得到 4 项决议、4 项行动项（负责人 / 截止时间）。
-- `tests/renderer-smoke.js`：jsdom 载入真实 `app.js` + `mock.js`，27 项渲染冒烟 **全部 PASS**（首页 / 纪要 / 声纹库 / 设置 / 录音 / 整理中 / 运行示例 / 行动项状态切换）。
-- `tests/startup-smoke.js`（v1.0.1 新增，v1.0.2 回归通过）：mock Electron 加载**真实** `src/main/main.js`，走完 `whenReady` → 创建窗口 → `loadFile` → 25 个 IPC handler（另有 `session:audio` 监听）→ `demo:run` → 导出 MD / docx，**19 项全过**。
+- `tests/renderer-smoke.js`：jsdom 载入真实 `app.js` + `mock.js`，**34 项**渲染冒烟 **全部 PASS**（首页 / 纪要 / 声纹库 / 设置 / 录音 / 整理中 / 运行示例 / 行动项状态切换 / v1.0.3 新增 7 项新建会议弹窗回归：弹窗打开、设备下拉、默认单选、开始按钮已绑定、系统声音隐藏下拉、切回麦克风恢复、无 JS 错误）。
+- `tests/startup-smoke.js`（v1.0.1 新增，v1.0.3 回归通过）：mock Electron 加载**真实** `src/main/main.js`，走完 `whenReady` → 创建窗口 → `loadFile` → **28 个 IPC handler**（另有 `session:audio` 监听）→ `demo:run` → 导出 MD / docx，**19 项全过**。
 - **真实桌面启动（v1.0.2，2026-12-16 20:09–20:10，用户当前这台 Windows）**：在资源管理器里打开 `release\言录-win-x64\言录.exe` → 出现 SmartScreen 蓝窗（截图 10）→ 点「运行」→ 启动器 attempt 1 失败（0x80000003，250 ms）→ attempt 2 `--no-sandbox` 成功 → 主窗口「言录 · 会议发言记录」（1860×1192）出现，侧边栏显示 v1.0.2（截图 11）；关闭后旧 `.yanlu-ready` 仍在，再次打开 → 日志 `cleared stale ready marker before attempt 1` → 重新尝试 2 → 再次进入主界面（截图 12）；关闭时 `process exit 0` / `quit`。日志摘录与证据见 [docs/troubleshooting.md](docs/troubleshooting.md) §2。同一台机器 v1.0.1 窗口里还通过 UI Automation 点击「查看示例会议」进入纪要页（摘要 / 要点 / 决议 / 行动项 / 逐字稿，截图 09），说明 preload、IPC 与渲染层在真实 Electron 窗口中工作。
+- **真实桌面录音验证（v1.0.3，2026-12-16 20:44–20:50）**：资源管理器启动 → SmartScreen 点「运行」→ 主窗口（截图 13）；点「新建会议」→ 弹窗显示「找到 2 个麦克风」并列出真实设备（截图 14）；选「系统声音」→ 开始录音 → 进入录音页 00:02、波形与实时字幕（截图 15），日志 `display-media request ... video=false audio=true` → `callback done (audio only, loopback)` → `capture-started`；选默认蓝牙麦克风 / 「麦克风阵列 (网易虚拟音频设备)」均能进入录音页，日志 `permission-request media own=true allowed=true` 与 `capture-started`（截图 16–18），但本机这两个设备未拾到可辨认声音（波形平、0 轮）；设置页显示「麦克风权限：已允许（系统设置）」（截图 19）。测试后均「放弃本次记录」，未保存录音/会议。证据日志 `docs/evidence/yanlu-v1.0.3.log`。
 - v1.0.1 启动器早期实跑（本构建环境终端）：`言录.exe` 尝试 1 失败 → 尝试 2 `--no-sandbox` → 主进程日志出现 `ready`，`data/{meetings,exports}` 已创建；约 5.7 s 后被宿主沙箱以 `platform_channel.cc:108 ... 拒绝访问 (0x5)` 杀死，窗口未能常驻（见下）。
 - `tests/e2e-real.js`：**真实公开中文会议音频**（AISHELL-4 test `L_R004S03C01`，0–180 s，家长会对话，从 hf-mirror 下载，文件在 `test-fixtures/real/`）跑通导入 → VAD 切段 → 流式字幕 → 离线转写 → 声纹 → 本地纪要 → 导出。结果：13 轮 / 29 段 / 4 簇，3 位主要发言人正确分开（时长覆盖 **95.9%**，近似 DER 8.2%），转写可读但有近音错字，无 Key 的本地纪要仅 1 条误判行动项。详情见 [docs/real-meeting-test.md](docs/real-meeting-test.md)。
 - 界面截图：用 **Microsoft Edge（真实 Chromium）** 打开 `tests/preview-server.js` 静态服务逐页截图（`docs/screenshots/`，2560×1380），验证了布局、中文字体、滚动、行动项表、逐字稿。
-- 便携版：`release/言录-win-x64` 已生成（约 1.04 GB），打包后的 `resources/app/node_modules` 用 Node 验证可正常 `require("sherpa-onnx-node")`、`docx`、`engine.js`。v1.0.2 结构：`言录.exe`=原生启动器（9 KB），`言录-runtime.exe`=Electron 43.3.0。
+- 便携版：`release/言录-win-x64` 已生成（约 1.05 GB），打包后的 `resources/app/node_modules` 用 Node 验证可正常 `require("sherpa-onnx-node")`、`docx`、`engine.js`。v1.0.3 结构：`言录.exe`=原生启动器（9 KB），`言录-runtime.exe`=Electron 43.3.0。
 
 **尚未验证 / 已知限制**
 
-- ✅ **真实桌面已能启动（v1.0.2）**：从资源管理器启动 · 点 SmartScreen「运行」→ 主界面出现；关闭后带旧标记再次启动也成功；关闭干净。真实窗口内已验证首页与示例会议纪要页（截图 09/11/12）。**仍未在真实窗口里逐项点过**：麦克风实采、系统声音 loopback、保存对话框、导出按钮——这些由单元测试、jsdom 冒烟、mock 启动冒烟与真实 Chromium 预览覆盖。
+- ✅ **真实桌面已能启动（v1.0.2）并已实际录音（v1.0.3）**：从资源管理器启动 · 点 SmartScreen「运行」→ 主界面出现；关闭后再次启动成功；关闭干净。真实窗口内已验证首页、示例会议纪要页、新建会议弹窗与设备列表、系统声音回环录音（波形+实时字幕）、麦克风采集启动、设置页麦克风权限「已允许」（截图 09/11–19）。**仍未在真实窗口里逐项点过**：保存对话框、导出按钮、「打开系统设置」按钮、真实云端 LLM 生成；真实声学麦克风拾音也未确认（本机默认蓝牙耳机没有信号，换阵列后试播仍未拾到）。这些由单元测试、jsdom 冒烟、mock 启动冒烟与真实 Chromium 预览覆盖。
+- ⚠️ **默认麦克风可能没有声音**：在「新建会议」弹窗的「麦克风设备」下拉里换一个设备；系统声音回环会录到整机正在播放的所有音频，测试时请避免同时播放无关内容，测完点「放弃本次记录」。
 - ⚠️ 在 DSH 的受管终端（pwsh / 自动化）里直接拉起的 Electron 进程仍会被宿主沙箱在约 5.7 s 后以 mojo `0x5` 杀死（宿主限制）；请从桌面资源管理器启动。若仍失败，见 [docs/troubleshooting.md](docs/troubleshooting.md) 并反馈两份日志。
 - 云端纪要的 prompt / 请求 / 解析路径已实现并有「测试连接」；本环境没有 DeepSeek API Key，未做真实联网生成，e2e 走的是本地兜底。
 - 本地抽取式纪要基于规则，质量明显弱于 LLM：要点可能抓到口语片段、行动项可能把问句当承诺（建议配置 API Key 或在设置里「重新生成」）。

@@ -58,13 +58,14 @@
     { id: 'summarize', label: '生成纪要', desc: '提炼摘要、要点、决议与行动项' },
     { id: 'export', label: '整理文档', desc: '排版会议纪要，准备好 Word / Markdown 文档' },
   ];
-  const S = { view: 'home', settings: null, info: null, meetings: [], meeting: null, voices: [], rec: null, proc: null, transcriptOpen: true, busy: {} };
+  const S = { view: 'home', settings: null, info: null, mediaStatus: null, meetings: [], meeting: null, voices: [], rec: null, proc: null, transcriptOpen: true, busy: {} };
 
   function setBusy(key, on) { S.busy[key] = !!on; }
   const isBusy = (key) => !!S.busy[key];
 
   // ---------- Toast ----------
   function toast(msg, opts) {
+    if (typeof opts === 'string') opts = { type: opts };
     opts = opts || {};
     const root = $('#toast-root');
     const el = document.createElement('div');
@@ -299,33 +300,77 @@
   }
   function stopClock() { if (clockTimer) clearInterval(clockTimer); clockTimer = null; }
 
-  async function beginRecording(source, title) {
-    if (S.rec) { toast('当前已有会议在进行', 'error'); return; }
-    let meta;
-    try { meta = await Y.startSession({ title: title || '', source }); }
-    catch (e) { toast('无法开始录音：' + (e.message || e), 'error'); return; }
-    S.rec = { meetingId: meta.meetingId, title: title || '', source, startedAt: Date.now(), durationMs: 0, speakers: [], turns: [], partial: '', importing: false, importProgress: null, capture: null };
-    setView('recording');
-    startClock();
-    try { await startCapture(source); }
-    catch (e) {
-      console.error(e);
-      try { await Y.cancelSession(); } catch (e2) {}
-      stopClock(); S.rec = null; setView('home');
-      toast('无法获取' + (source === 'system' ? '系统声音' : '麦克风') + '：' + (e.message || e) + '。请检查系统录音权限，或改用「导入音频」。', { type: 'error', duration: 8000 });
+  // ---------- 录音采集：麦克风 / 系统声音（v1.0.3） ----------
+  // 系统声音走 Chromium display-capture → 主进程 setDisplayMediaRequestHandler 只回传 { audio: 'loopback' }。
+  // 必须不请求视频，并在渲染层主世界直接调 getDisplayMedia：preload 隔离世界返回的 MediaStream
+  // 经 contextBridge 会变成普通对象；之前请求视频在部分机器上会直接 NotReadableError("Could not start video source")。
+  // 错误按 DOMException.name 分类提示，不再把所有失败都归为「没有录音权限」。
+  function mediaErrInfo(e) {
+    const name = (e && e.name) || '';
+    const msg = String((e && e.message) || e || '未知错误');
+    return { name, message: msg };
+  }
+  function mediaErrorText(e, source) {
+    const { name, message } = mediaErrInfo(e);
+    const perm = /^(NotAllowedError|PermissionDeniedError|SecurityError)$/.test(name) || /permission|not allowed|denied by system/i.test(message);
+    if (perm) {
+      return source === 'system'
+        ? '系统没有允许言录采集电脑声音。请打开 Windows「设置 → 隐私和安全性 → 麦克风」，确认「允许桌面应用访问麦克风」已打开，然后重试；也可以改用麦克风或导入音频。'
+        : '没有获得麦克风权限。请打开 Windows「设置 → 隐私和安全性 → 麦克风」，确认「允许桌面应用访问麦克风」和「允许应用访问麦克风」已打开，然后重试。';
+    }
+    if (/^(NotFoundError|DevicesNotFoundError)$/.test(name)) {
+      return source === 'system' ? '没有找到可用的音频输出设备。请确认扬声器 / 耳机已连接，或改用麦克风 / 导入音频。' : '没有找到可用的麦克风。请连接麦克风后重试，或在「新建会议」里换一个麦克风设备。';
+    }
+    if (/^(NotReadableError|TrackStartError)$/.test(name)) {
+      return source === 'system' ? '系统声音采集没能启动：音频输出设备可能正被独占或驱动异常。请稍后重试，或在「新建会议」里改用麦克风 / 导入音频。' : '麦克风没能启动：它可能被其他程序占用，或设备 / 驱动异常。请关闭占用麦克风的程序后重试，或在「新建会议」里换一个麦克风设备。';
+    }
+    if (/^(AbortError)$/.test(name)) return '采集被中断了，请重试。';
+    if (/^(OverconstrainedError|ConstraintNotSatisfiedError)$/.test(name)) return '当前麦克风不支持所请求的录音参数，请换一个设备，或在「新建会议」里选择系统默认麦克风。';
+    if (/^(NotSupportedError)$/.test(name)) return '当前环境不支持这种音频采集，请改用「导入音频」。';
+    return '录音设备启动失败：' + (name ? name + ' — ' : '') + message;
+  }
+  function logMedia(kind, obj) { try { console.log('[yanlu] ' + kind + ' ' + JSON.stringify(obj)); } catch (e) {} }
+
+  async function openMicStream(deviceId) {
+    const md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) { const e = new Error('navigator.mediaDevices.getUserMedia 不可用'); e.name = 'NotSupportedError'; throw e; }
+    const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const pinned = deviceId && deviceId !== 'default';
+    try {
+      return await md.getUserMedia({ audio: pinned ? Object.assign({ deviceId: { exact: deviceId } }, base) : base });
+    } catch (e) {
+      const n = (e && e.name) || '';
+      // 指定设备不可用 / 约束不满足 → 退回默认设备；权限拒绝绝不重试，避免二次弹窗
+      if (pinned && /^(OverconstrainedError|ConstraintNotSatisfiedError|NotFoundError|DevicesNotFoundError|TypeError|NotReadableError|TrackStartError)$/.test(n)) {
+        logMedia('mic-fallback', { from: deviceId, reason: n });
+        return await md.getUserMedia({ audio: base });
+      }
+      if (!pinned && /^(OverconstrainedError|ConstraintNotSatisfiedError|TypeError|NotReadableError|TrackStartError)$/.test(n)) {
+        logMedia('mic-fallback', { from: 'default', reason: n });
+        return await md.getUserMedia({ audio: true });
+      }
+      throw e;
     }
   }
 
-  async function startCapture(source) {
+  async function startCapture(source, deviceId) {
     let stream;
-    if (source === 'system') stream = await Y.captureSystemAudio();
-    else stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (source === 'system') {
+      // 在主世界调用；主进程 handler 只回传音频 loopback，不请求屏幕视频
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { const e = new Error('当前环境不支持系统声音采集'); e.name = 'NotSupportedError'; throw e; }
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: false, audio: true });
+    } else {
+      stream = await openMicStream(deviceId);
+    }
     const audioTracks = stream.getAudioTracks();
     for (const vt of stream.getVideoTracks()) vt.stop();
-    if (!audioTracks.length) throw new Error('没有可用的音频轨道');
+    if (!audioTracks.length) { for (const t of stream.getTracks()) t.stop(); const e = new Error('没有可用的音频轨道'); e.name = 'NotFoundError'; throw e; }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     const ctx = new AudioCtx();
     if (ctx.state === 'suspended') await ctx.resume();
+    const at = audioTracks[0];
+    let trk = {}; try { trk = (at.getSettings && at.getSettings()) || {}; } catch (e) {}
+    logMedia('capture-started', { source, label: at.label || '', deviceId: trk.deviceId || deviceId || 'default', channelCount: trk.channelCount || null, sampleRate: ctx.sampleRate, tracks: audioTracks.length });
     const src = ctx.createMediaStreamSource(new MediaStream(audioTracks));
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const down = new Downsampler(ctx.sampleRate, 16000);
@@ -339,6 +384,26 @@
     };
     src.connect(proc); proc.connect(ctx.destination);
     S.rec.capture = { stream, ctx, src, proc, audioTracks };
+  }
+
+  async function beginRecording(source, title, deviceId) {
+    if (S.rec) { toast('当前已有会议在进行', 'error'); return; }
+    let meta;
+    try { meta = await Y.startSession({ title: title || '', source }); }
+    catch (e) { toast('无法开始录音：' + (e.message || e), 'error'); return; }
+    S.rec = { meetingId: meta.meetingId, title: title || '', source, deviceId: deviceId || 'default', startedAt: Date.now(), durationMs: 0, speakers: [], turns: [], partial: '', importing: false, importProgress: null, capture: null };
+    setView('recording');
+    startClock();
+    try { await startCapture(source, deviceId); }
+    catch (e) {
+      const info = mediaErrInfo(e);
+      logMedia('capture-failed', { source, deviceId: deviceId || 'default', name: info.name, message: info.message });
+      try { await Y.cancelSession(); } catch (e2) {}
+      stopClock(); S.rec = null; setView('home');
+      const opts = { type: 'error', duration: 14000 };
+      if (Y.openMicSettings) opts.actions = [{ label: '打开 Windows 麦克风设置', onClick: () => { try { Y.openMicSettings(); } catch (e3) {} } }];
+      toast('无法开始录音：' + mediaErrorText(e, source), opts);
+    }
   }
 
   function stopCapture() {
@@ -616,6 +681,12 @@
   // ============================================================
   // 视图：设置
   // ============================================================
+  function micPermLabel(st) {
+    const v = st && st.mic;
+    const map = { granted: '已允许（系统设置）', denied: '已禁止（系统设置）', restricted: '受系统限制', 'not-determined': '尚未询问', unknown: '由系统管理' };
+    return map[v] || (v || '未知');
+  }
+
   function settingsView() {
     const s = S.settings; if (!s) return '<div class="view"><div class="wrap"><div class="empty-hero"><p>正在加载设置…</p></div></div></div>';
     const info = S.info || {};
@@ -654,6 +725,7 @@
             '<div class="info-row"><dt>离线精修 / 标点</dt><dd>SenseVoice Small int8 · CT-Transformer</dd></div>' +
             '<div class="info-row"><dt>声纹模型</dt><dd>3D-Speaker CAM++（192 维）</dd></div>' +
             '<div class="info-row"><dt>语音活动检测</dt><dd>Silero VAD</dd></div>' +
+            '<div class="info-row"><dt>麦克风权限</dt><dd><span id="mic-perm-text">' + esc(micPermLabel(S.mediaStatus)) + '</span> <button class="btn btn-ghost btn-sm" id="btn-open-mic-settings" type="button" style="padding:1px 8px;margin-left:4px">打开系统设置</button></dd></div>' +
           '</div>' +
           '<div style="margin-top:14px"><div class="hint" style="font-size:10.5px;color:var(--muted);margin-bottom:5px">模型目录</div><div class="kv-path">' + esc(info.modelDir || 'models/') + '</div></div>' +
           '<div style="margin-top:10px"><div class="hint" style="font-size:10.5px;color:var(--muted);margin-bottom:5px">数据目录（会议、声纹库、导出文件）</div><div class="kv-path">' + esc(info.dataDir || '') + '</div></div>' +
@@ -681,6 +753,7 @@
       try { S.settings = await Y.saveSettings(patch); toast('声纹与切句设置已保存，下一场会议生效'); } catch (e) { toast('保存失败：' + (e.message || e), 'error'); }
     };
     const b3 = $('#btn-open-data'); if (b3) b3.onclick = () => { if (isMock) return toast('浏览器预览模式下没有本地数据目录'); Y.openPath(S.info.dataDir); };
+    const bm = $('#btn-open-mic-settings'); if (bm) bm.onclick = async () => { try { if (Y.openMicSettings) await Y.openMicSettings(); } catch (e) { toast('打开系统设置失败：' + (e.message || e), 'error'); } };
     const b4 = $('#btn-run-demo'); if (b4) b4.onclick = () => runDemo();
     const b5 = $('#btn-reset-demo'); if (b5) b5.onclick = async () => { try { await Y.resetDemo(); S.meetings = S.meetings.filter((m) => !m.id.startsWith('demo_')); setView('home'); toast('已清除示例会议'); } catch (e) { toast('清除失败', 'error'); } };
   }
@@ -736,19 +809,61 @@
   }
 
   // ---------- 新建会议弹窗 ----------
+  function loadMicDevices() {
+    const sel = $('#m-device'); const hint = $('#m-device-hint');
+    if (!sel || !hint) return;
+    if (isMock || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      hint.textContent = isMock ? '预览模式：使用系统默认麦克风' : '当前环境不支持设备列表，将使用系统默认麦克风';
+      return;
+    }
+    (async () => {
+      try {
+        let all = await navigator.mediaDevices.enumerateDevices();
+        let inputs = all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+        let probeErr = null;
+        // 首次（尚未授权）时 label 为空：短暂打开一次默认麦克风以取得权限与设备名；失败不打断，点开始录音时再报具体错误
+        if (!inputs.length || inputs.every((d) => !d.label)) {
+          try {
+            const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });
+            tmp.getTracks().forEach((t) => t.stop());
+            await new Promise((r) => setTimeout(r, 150));
+            all = await navigator.mediaDevices.enumerateDevices();
+            inputs = all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+          } catch (e) { probeErr = e; }
+        }
+        if (!sel.isConnected) return;
+        if (inputs.length) {
+          sel.innerHTML = '<option value="default">系统默认麦克风</option>' + inputs.map((d, i) => '<option value="' + esc(d.deviceId) + '">' + esc(d.label || ('麦克风 ' + (i + 1))) + '</option>').join('');
+          hint.textContent = '找到 ' + inputs.length + ' 个麦克风；若默认设备没有声音，可换一个设备再试。';
+        } else if (probeErr) {
+          hint.textContent = '未能获取麦克风：' + mediaErrorText(probeErr, 'mic');
+        } else {
+          hint.textContent = '没有检测到可用的麦克风，将尝试使用系统默认设备。';
+        }
+        logMedia('audio-inputs', { count: inputs.length, devices: inputs.map((d, i) => ({ id: d.deviceId.slice(0, 8), label: d.label || ('麦克风 ' + (i + 1)) })), probeError: probeErr ? (probeErr.name || String(probeErr)) : null });
+      } catch (e) {
+        hint.textContent = '读取麦克风列表失败：' + (e.message || e);
+        logMedia('audio-inputs-failed', { name: e && e.name, message: e && e.message });
+      }
+    })();
+  }
+
   function promptNewMeeting() {
     if (S.rec) { toast('当前有一场会议正在进行，请先结束或放弃它', 'error'); return; }
     openModal('<h3>新建会议</h3><p>给这场会议起个名字，选择用什么声音来记录。</p>' +
       '<input class="input" id="m-title" maxlength="60" placeholder="例如：产品周会 · 12 月" />' +
+      '<div class="m-field" id="m-device-wrap"><label class="m-label" for="m-device">麦克风设备</label><select class="input" id="m-device"><option value="default">系统默认麦克风</option></select><div class="m-hint" id="m-device-hint">正在读取本机麦克风…</div></div>' +
       '<div class="radio-list">' +
         '<label class="radio-opt selected" data-src="mic"><input type="radio" name="msrc" value="mic" checked /><span><b>麦克风</b><span class="ro-sub">记录房间里的说话声（默认）</span></span></label>' +
         '<label class="radio-opt" data-src="system"><input type="radio" name="msrc" value="system" /><span><b>系统声音</b><span class="ro-sub">记录电脑正在播放的会议音频（如线上会议）</span></span></label>' +
       '</div>' +
+      '<div class="m-hint" style="margin-top:12px">提示没有权限？请到 Windows「设置 → 隐私和安全性 → 麦克风」打开「允许桌面应用访问麦克风」。系统声音只采集音频回环，不采集屏幕画面。</div>' +
       '<div class="modal-actions"><button class="btn btn-outline" data-mclose="1">取消</button><button class="btn btn-primary" id="m-ok">' + ic('mic') + '开始录音</button></div>');
-    $$('#modal-root .radio-opt').forEach((el) => { el.onclick = () => { $$('#modal-root .radio-opt').forEach((x) => x.classList.remove('selected')); el.classList.add('selected'); el.querySelector('input').checked = true; }; });
-    const go = () => { const title = $('#m-title').value.trim(); const src = ($$('#modal-root input[name="msrc"]').find((x) => x.checked) || {}).value || 'mic'; closeModal(); beginRecording(src, title); };
+    $$('#modal-root .radio-opt').forEach((el) => { el.onclick = () => { $$('#modal-root .radio-opt').forEach((x) => x.classList.remove('selected')); el.classList.add('selected'); el.querySelector('input').checked = true; const dw = $('#m-device-wrap'); if (dw) dw.style.display = el.getAttribute('data-src') === 'system' ? 'none' : ''; }; });
+    const go = () => { const title = $('#m-title').value.trim(); const src = ($$('#modal-root input[name="msrc"]').find((x) => x.checked) || {}).value || 'mic'; const dv = $('#m-device'); const dev = dv ? dv.value : 'default'; closeModal(); beginRecording(src, title, dev); };
     $('#m-ok').onclick = go;
     $('#m-title').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    loadMicDevices();
   }
 
   function promptRenameMeeting() {
@@ -894,6 +1009,7 @@
     try {
       S.info = await Y.getAppInfo();
       S.settings = await Y.getSettings();
+      try { if (Y.getMediaStatus) S.mediaStatus = await Y.getMediaStatus(); } catch (e) { console.warn('getMediaStatus', e); }
       S.voices = await Y.listVoices();
       S.meetings = await Y.listMeetings();
       // 若 URL 带 ?view=...，自动预览对应界面（浏览器预览/演示用）

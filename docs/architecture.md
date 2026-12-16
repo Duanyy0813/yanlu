@@ -354,7 +354,7 @@ data/
 | voices | 声纹库卡片（头像、姓名、样本数、时长），改名 / 删除 / 查看相关会议；空状态引导 |
 | settings | 大模型（Base URL、模型、API Key 显示隐藏、测试连接）、总结策略（强制本地）、声纹阈值、VAD 切句、数据/模型目录、示例会议重置 |
 
-音频采集（startCapture）：getUserMedia({audio: {echoCancellation:true, noiseSuppression:true, channelCount:1}}) → AudioContext → ScriptProcessorNode(4096)（兼容性最好）→ Downsampler 线性插值到 16 kHz → window.yanlu.sendAudio(Float32Array)。系统声音走 window.yanlu.captureSystemAudio()（主进程 setDisplayMediaRequestHandler 返回 screen source + audio: 'loopback'）；导入 WAV 则由主进程按 3200 采样 / 55 ms 节流喂入 RealtimeSession，以约 3.6× 实时速度回放，便于验证与演示。
+音频采集（`startCapture`，v1.0.3）：**麦克风**走 `getUserMedia`（约束 `channelCount:1`、`echoCancellation`、`noiseSuppression`、`autoGainControl`；指定设备时加 `deviceId:{exact}`；遇到 Overconstrained/NotFound/NotReadable/TypeError 自动回退默认或 `{audio:true}`，权限被拒 NotAllowed 不重试）。**系统声音**不再从 preload 调用，而是在渲染层主世界直接 `navigator.mediaDevices.getDisplayMedia({video:false, audio:true})`；主进程 `setDisplayMediaRequestHandler` 仅返回 `{audio:"loopback"}`，只有请求视频时才 `desktopCapturer.getSources`，因此不采集屏幕画面。原因：① v1.0.2 用 `video:true` 在真实桌面报 `NotReadableError: Could not start video source`，又被统一文案误报成「没有录音权限」；② `MediaStream` 经 contextBridge 返回会变成普通对象（`getAudioTracks is not a function`）。主进程另有 `setPermissionRequestHandler/setPermissionCheckHandler`（只允许本应用窗口的 `media`/`audioCapture`/`display-capture`/`speaker-selection`）、`media:status` IPC（`systemPreferences.getMediaAccessStatus`）；渲染层按 `DOMException.name` 给出可操作的中文错误文案，新建会议弹窗枚举 `audioinput` 设备供选择。采集链路：`MediaStream` → `AudioContext` → `ScriptProcessorNode(4096)`（兼容性最好）→ `Downsampler` 线性插值到 16 kHz → `window.yanlu.sendAudio(Float32Array)`；日志 `[yanlu] audio-inputs` / `permission-request` / `display-media request` / `capture-started` / `capture-failed` 由主进程 `console-message` 汇入 `yanlu.log`。导入 WAV 则由主进程按 3200 采样 / 55 ms 节流喂入 RealtimeSession，以约 3.6× 实时速度回放，便于验证与演示。
 
 **浏览器预览**：mock.js 在 window.yanlu 不存在时注入同名 Mock（内嵌示例会议与声纹库、脚本化录音四阶段、脚本化导入）；?view=meeting|recording|processing|voices|settings|home 可直接打开指定页面，&step=2 可固定整理进度——用于在真实 Chromium（Edge）里对界面截图，见 tests/preview-server.js。
 
@@ -362,26 +362,29 @@ data/
 
 | 测试 | 内容 | 结果 |
 |---|---|---|
-| tests/unit.js | WAV 读写/重采样、26 段声纹聚类与声纹库匹配、改名/合并、本地纪要、Markdown/docx、存储 | **33/33 通过** |
-| tests/e2e-demo.js | 真实模型跑 127.8 s 三人会议语料（meeting-demo.wav），全链路：VAD → 流式 → 离线精修 → 声纹 → 纪要 → 导出 | **3 人 / 14 轮次 / 26 段归属 26/26 正确**；本地纪要 4 决议 + 4 行动项；feed ≈16–32 s；生成 test-fixtures/e2e-out/{meeting.json,meeting.md,会议纪要.docx} |
-| tests/renderer-smoke.js | jsdom 加载真实 app.js + mock.js | **27/27 通过**：六视图渲染、无 JS 错误、行动项状态切换、运行示例、整理页四步 |
-| **tests/e2e-real.js** | 真实公开会议音频 AISHELL-4 test `L_R004S03C01` 0–180 s（180 s 家长会对话，hf-mirror 下载） | **3 位主要发言人正确分开，4 簇 / 13 轮 / 29 段，覆盖 95.9%，近似 DER 8.2%**；本地纪要 1 条误判、0 决议；feed 45.5 s；详见 docs/real-meeting-test.md |
+| `tests/unit.js` | WAV 读写/重采样、26 段声纹聚类与声纹库匹配、改名/合并、本地纪要、Markdown/docx、存储 | **33/33 通过** |
+| `tests/e2e-demo.js` | 真实模型跑 127.8 s 三人会议语料（meeting-demo.wav），全链路：VAD → 流式 → 离线精修 → 声纹 → 纪要 → 导出 | **3 人 / 14 轮次 / 26 段归属 26/26 正确**；本地纪要 4 决议 + 4 行动项；feed ≈16–32 s；生成 test-fixtures/e2e-out/{meeting.json,meeting.md,会议纪要.docx} |
+| `tests/renderer-smoke.js` | jsdom 加载真实 app.js + mock.js | **34/34 通过**（原 27 项 + v1.0.3 新增 7 项新建会议弹窗回归） |
+| `tests/startup-smoke.js` | mock Electron 加载真实 main.js：whenReady → 建窗口 → IPC → demo → 导出 | **19/19 通过**（28 个 IPC handler，version 1.0.3） |
+| `tests/e2e-real.js` | 真实公开会议音频 AISHELL-4 test `L_R004S03C01` 0–180 s | **3 位主要发言人正确分开，4 簇 / 13 轮 / 29 段，覆盖 95.9%，近似 DER 8.2%**；详见 docs/real-meeting-test.md |
 | 界面截图 | Edge 打开 preview-server.js 真实 Chromium 渲染 | docs/screenshots/00…07，2560×1380 |
-| 便携版 | release/言录-win-x64（约 1.10 GB） | 结构完整；Node 验证打包后的 sherpa-onnx-node / docx / engine.js 可 require |
+| 真实桌面启动（v1.0.2） | 资源管理器启动 → SmartScreen 点「运行」→ 主窗口；带旧 marker 第二次再启动 | 成功；docs/screenshots/10–12，docs/evidence/ |
+| **真实桌面录音（v1.0.3）** | 新建会议弹窗 + 麦克风设备列表；系统声音回环录音；麦克风采集启动；设置页权限状态 | **系统声音：录音页 + 波形 + 实时字幕成功**（00:02）；麦克风：两种设备均成功启动采集、`permission-request` 允许、无权限报错，但本机未拾到声学信号；docs/screenshots/13–19，docs/evidence/yanlu-v1.0.3.log |
 
-**验证边界（如实说明）**：当前构建环境（DSH 沙箱）禁止子进程创建命名管道，Electron 主进程无法创建 Mojo PlatformChannel，窗口启动报 FATAL … platform_channel.cc:108 Check failed；--single-process 下 renderer 崩溃（EXCEPTION_ACCESS_VIOLATION）。多种启动方式（Explorer、Scheduler、WMI、提权）均被沙箱拒绝。因此：
+**验证边界（如实说明）**：
 
 - ✅ 核心引擎、会话、声纹、纪要、导出：在 Node 中用**真实模型**完整跑通；
-- ✅ 渲染层：jsdom（真实 app.js）+ Edge（真实 Chromium，2560×1380）逐页渲染截图；
-- ⚠️ Electron 实机窗口内路径（麦克风 getUserMedia、系统声音 loopback、保存对话框、DPAPI 加解密、窗口 IPC）**未在真实 Electron 窗口中点击验证**，请以普通 Windows 桌面双击 release/言录-win-x64/言录.exe 做最终验机；
-- ⚠️ 云端 LLM 调用未用真实 Key 实测（环境无 Key）；请求形状按 OpenAI 兼容规范与 DeepSeek 文档实现，并提供「测试连接」按钮；e2e 的 source: local。
+- ✅ 渲染层：jsdom（真实 app.js，34 项）+ Edge（真实 Chromium，2560×1380）逐页渲染截图；
+- ✅ 真实桌面：v1.0.2 启动（SmartScreen → 主窗口 → 第二次启动 → 示例会议）；v1.0.3 新建会议、设备枚举与选择、**系统声音回环录音 + 实时字幕**、麦克风采集启动、设置页权限「已允许」；
+- ⚠️ 仍未在真实窗口逐项点过：保存对话框、导出按钮、「打开系统设置」按钮、真实云端 LLM 生成、真实声学麦克风拾音（本机默认蓝牙耳机无声，换阵列并试播后也未见信号——设备/输出路由问题）；这些路径由单元测试、jsdom 冒烟、startup-smoke、真实 Chromium 预览与核心 e2e 覆盖。
+- ⚠️ 在 DSH 的受管终端里直接拉起的 Electron 进程会被宿主沙箱在约 5.7 s 后以 mojo `0x5` 杀死；从桌面资源管理器启动可以常驻（已实测）。
 
 ## 8. 已知限制与扩展点
 
 **限制**
 
 - 说话人归属在「句子结束」后才确定；流式 partial 无发言人标签。
-- 声纹聚类依赖 ≥2 s 的句长建立锚点；音色相近或串音可能并错——用改名 / 合并 / 声纹库纠正。
+- 声纹聚类依赖 ≥1.5 s 的句长建立锚点；音色相近或串音可能并错——用改名 / 合并 / 声纹库纠正。
 - 本地抽取式纪要质量弱于 LLM（要点偏碎片、行动项可能误收承诺句）；建议配置 API Key。
 - 导入仅支持 WAV（16-bit PCM；可用 ffmpeg 转码）。
 - 仅 Windows 验证；系统声音 loopback 需 Windows 10 2004+ 且已共享屏幕源。

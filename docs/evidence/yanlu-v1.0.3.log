@@ -1,0 +1,31 @@
+2026-12-16T12:44:52.097Z boot electron=43.3.0 packaged=true execPath=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\言录-runtime.exe userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data notes=[]
+2026-12-16T12:44:52.131Z ready userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data dataDir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data\data
+2026-12-16T12:44:52.154Z media access {"mic":"granted","screen":"granted"}
+2026-12-16T12:44:52.198Z permission-check denied web-app-installation origin= own=true
+2026-12-16T12:44:52.199Z permission-check denied geolocation origin= own=true
+2026-12-16T12:44:52.355Z media status {"mic":"granted","screen":"granted"}
+2026-12-16T12:46:11.814Z renderer[3] Uncaught TypeError: $(...).forEach is not a function
+2026-12-16T12:47:25.062Z process exit 0
+2026-12-16T12:47:25.063Z quit
+2026-12-16T12:47:36.652Z boot electron=43.3.0 packaged=true execPath=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\言录-runtime.exe userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data notes=[]
+2026-12-16T12:47:36.684Z ready userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data dataDir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data\data
+2026-12-16T12:47:36.707Z media access {"mic":"granted","screen":"granted"}
+2026-12-16T12:47:36.731Z permission-check denied web-app-installation origin= own=true
+2026-12-16T12:47:36.731Z permission-check denied geolocation origin= own=true
+2026-12-16T12:47:36.887Z media status {"mic":"granted","screen":"granted"}
+2026-12-16T12:47:49.819Z renderer[1] [yanlu] audio-inputs {"count":2,"devices":[{"id":"2a89581f","label":"耳机 (3- ROSE OpenFeel) (Bluetooth)"},{"id":"9667cb8c","label":"麦克风阵列 (网易虚拟音频设备)"}],"probeError":null}
+2026-12-16T12:48:11.716Z permission-request media own=true allowed=true mediaTypes=[]
+2026-12-16T12:48:11.717Z display-media request origin=file:/// video=false audio=true userGesture=true
+2026-12-16T12:48:11.717Z display-media callback done (audio only, loopback)
+2026-12-16T12:48:11.793Z renderer[1] [yanlu] capture-started {"source":"system","label":"System audio","deviceId":"loopback","channelCount":1,"sampleRate":44100,"tracks":1}
+2026-12-16T12:48:11.793Z renderer[2] The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)
+2026-12-16T12:48:47.331Z renderer[1] [yanlu] audio-inputs {"count":2,"devices":[{"id":"2a89581f","label":"耳机 (3- ROSE OpenFeel) (Bluetooth)"},{"id":"9667cb8c","label":"麦克风阵列 (网易虚拟音频设备)"}],"probeError":null}
+2026-12-16T12:48:49.514Z permission-request media own=true allowed=true mediaTypes=["audio"]
+2026-12-16T12:48:50.281Z renderer[1] [yanlu] capture-started {"source":"mic","label":"Default - 耳机 (3- ROSE OpenFeel) (Bluetooth)","deviceId":"default","channelCount":1,"sampleRate":44100,"tracks":1}
+2026-12-16T12:48:50.282Z renderer[2] The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)
+2026-12-16T12:49:14.919Z renderer[1] [yanlu] audio-inputs {"count":2,"devices":[{"id":"2a89581f","label":"耳机 (3- ROSE OpenFeel) (Bluetooth)"},{"id":"9667cb8c","label":"麦克风阵列 (网易虚拟音频设备)"}],"probeError":null}
+2026-12-16T12:49:31.943Z permission-request media own=true allowed=true mediaTypes=["audio"]
+2026-12-16T12:49:31.978Z renderer[1] [yanlu] capture-started {"source":"mic","label":"麦克风阵列 (网易虚拟音频设备)","deviceId":"9667cb8ce92779cc77b93cc62d8f2bde901752ad7f70becdf79539f8f4db86b0","channelCount":1,"sampleRate":44100,"tracks":1}
+2026-12-16T12:49:31.979Z renderer[2] The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)
+2026-12-16T12:50:52.870Z process exit 0
+2026-12-16T12:50:52.870Z quit

@@ -121,7 +121,8 @@
     async runDemo() { const m = clone(meetings[0]); return clone(DEMO); },
     async resetDemo() { return true; },
     onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    captureSystemAudio() { return Promise.reject(new Error('浏览器预览模式不支持系统声音，请在桌面应用中使用')); },
+    async getMediaStatus() { return { mic: 'granted', screen: 'granted' }; },
+    async openMicSettings() { return true; },
   };
   window.yanlu = api;
   window.__YANLU_MOCK__ = { DEMO, DEMO_VOICES };

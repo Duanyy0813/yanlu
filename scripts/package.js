@@ -107,11 +107,15 @@ function main() {
     '   言录.exe 是原生启动器（约 9 KB），言录-runtime.exe 才是 Electron 运行时（225 MB）；请保持整个目录完整。',
     '2. 也可双击「安装言录.bat」：复制到 %LOCALAPPDATA%\\Programs\\言录 并创建桌面快捷方式。',
     '3. 首次启动会加载本地语音模型（约 3-5 秒），之后可开始录音。',
+    '   · 点「新建会议」→ 可选择麦克风（弹窗里可选具体输入设备）或「系统声音」（只采音频回环，不采屏幕画面）。',
+    '   · 若提示没有录音权限：到 Windows「设置 → 隐私和安全性 → 麦克风」打开「允许桌面应用访问麦克风」；',
+    '     若默认麦克风没有声音，在弹窗的「麦克风设备」里换一个设备（错误文案会说明具体原因）。',
+    '   · 系统声音回环会录到整机正在播放的所有声音，测试时请避免同时播放无关音频。',
     '4. 会议数据保存在：%APPDATA%\\言录\\data（会议 json、可选音频 wav、导出文件）；若该位置不可写，会自动回退到程序目录的 user-data\\data。',
     '5. 云端纪要需在「设置」中填写 DeepSeek（或任意 OpenAI 兼容服务）API Key；不填则使用本地抽取式纪要。',
     '6. 模型与语音识别全部在本机运行。', '',
     '启动失败时：先看同目录 yanlu-launcher.log 与 user-data\\yanlu.log（或 %APPDATA%\\言录\\yanlu.log），',
-    '并阅读 resources\\app\\docs\\troubleshooting.md（启动与故障排查）。', '',
+    '并阅读 resources\\app\\docs\\troubleshooting.md（启动与录音故障排查）。', '',
     '详细说明见 RELEASE_NOTES.md；完整方案见 docs\\architecture.md 与 README.md。'
   ].join('\r\n'));
   // 6) 一键安装脚本（复制到 %LOCALAPPDATA%\Programs\言录 并创建桌面快捷方式）

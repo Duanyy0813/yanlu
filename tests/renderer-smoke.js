@@ -84,6 +84,25 @@ async function boot(query) {
   check('runDemo opens meeting view', w.document.querySelector('#meeting-view') !== null);
   check('runDemo no JS errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 
+
+  // 8. 新建会议弹窗（v1.0.3 回归）：单选框联动与开始按钮必须真正绑定
+  ({ dom, w, errors } = await boot(''));
+  await new Promise((r) => setTimeout(r, 150));
+  w.__YANLU_APP__.promptNewMeeting();
+  await new Promise((r) => setTimeout(r, 150));
+  check('new meeting modal opened', !!w.document.querySelector('#modal-root .modal'));
+  check('new meeting has device select', !!w.document.querySelector('#m-device'));
+  check('new meeting mic radio selected by default', !!w.document.querySelector('#modal-root .radio-opt.selected[data-src="mic"]'));
+  check('new meeting start button is bound', typeof w.document.querySelector('#m-ok').onclick === 'function');
+  const sysRadio = w.document.querySelector('#modal-root .radio-opt[data-src="system"]');
+  if (sysRadio) sysRadio.click();
+  await new Promise((r) => setTimeout(r, 60));
+  check('system radio selects and hides mic devices', !!w.document.querySelector('#modal-root .radio-opt.selected[data-src="system"]') && w.document.querySelector('#m-device-wrap').style.display === 'none');
+  const micRadio = w.document.querySelector('#modal-root .radio-opt[data-src="mic"]');
+  if (micRadio) micRadio.click();
+  await new Promise((r) => setTimeout(r, 60));
+  check('mic radio restores device select', w.document.querySelector('#m-device-wrap').style.display === '');
+  check('new meeting modal no JS errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   console.log(failed === 0 ? '\nALL RENDERER SMOKE TESTS PASSED' : '\n' + failed + ' FAILED');
   process.exit(failed === 0 ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -7,7 +7,7 @@ if (typeof __electron === 'string' || !__electron.app) {
   process.exit(78);
 }
 // 渲染进程只负责界面与麦克风采集；语音识别、声纹、纪要、导出全部在主进程完成。
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, session: electronSession } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, systemPreferences, session: electronSession } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -65,6 +65,32 @@ function startupLogPath() {
 function startupLog(msg) {
   try { fs.appendFileSync(startupLogPath(), new Date().toISOString() + ' ' + msg + '\n'); } catch (e) {}
 }
+// ---------- 录音权限（v1.0.3）：只允许本应用自己的页面使用麦克风 / 系统声音 ----------
+function getMediaStatus() {
+  const out = { mic: 'unknown', screen: 'unknown' };
+  try { out.mic = systemPreferences.getMediaAccessStatus('microphone'); } catch (e) { out.mic = 'unknown: ' + (e && e.message); }
+  try { out.screen = systemPreferences.getMediaAccessStatus('screen'); } catch (e) { out.screen = 'unknown'; }
+  return out;
+}
+function setupMediaPermissions() {
+  try {
+    const ses = electronSession.defaultSession;
+    const allowed = new Set(['media', 'audioCapture', 'display-capture', 'speaker-selection']);
+    const own = (wc) => !!wc && !!mainWindow && wc === mainWindow.webContents;
+    // 明确放行自身页面的 microphone / loopback 请求，拒绝第三方页面或不认识的权限。
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const ok = allowed.has(permission) && own(wc);
+      try { startupLog('permission-request ' + permission + ' own=' + own(wc) + ' allowed=' + ok + ' mediaTypes=' + JSON.stringify((details && details.mediaTypes) || null)); } catch (e) {}
+      callback(ok);
+    });
+    ses.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+      const ok = allowed.has(permission) && (own(wc) || (!wc && /^file:/.test(requestingOrigin || '')));
+      if (!ok) { try { startupLog('permission-check denied ' + permission + ' origin=' + requestingOrigin + ' own=' + own(wc)); } catch (e) {} }
+      return ok;
+    });
+  } catch (e) { startupLog('setupMediaPermissions failed: ' + (e && e.stack || e)); }
+}
+
 // v1.0.2: 清理上一次运行残留的就绪标记（避免启动器把旧标记误判为本次启动成功）。
 try { fs.unlinkSync(path.join(app.getPath('userData'), '.yanlu-ready')); } catch (e) {}
 startupLog('boot electron=' + process.versions.electron + ' packaged=' + app.isPackaged + ' execPath=' + process.execPath + ' userData=' + app.getPath('userData') + (startupInfo.fallbackUserData ? ' (fallback)' : '') + ' notes=' + JSON.stringify(startupInfo.notes));
@@ -164,6 +190,16 @@ function createWindow() {
     },
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  // 记录渲染层的 console 错误，便于排查麦克风/系统声音采集失败（写入 userData\yanlu.log）。
+  mainWindow.webContents.on('console-message', (...args) => {
+    try {
+      const d = args[1];
+      let level, message;
+      if (d && typeof d === 'object' && 'message' in d) { level = d.level; message = d.message; }
+      else { level = args[1]; message = args[2]; }
+      if (message) startupLog('renderer[' + level + '] ' + String(message).slice(0, 3000));
+    } catch (e) {}
+  });
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   mainWindow.on('closed', () => { mainWindow = null; });
   // 外部链接用系统浏览器打开
@@ -264,6 +300,10 @@ function registerIpc() {
     return settingsForUi();
   });
   ipcMain.handle('settings:testLLM', (_e, llm) => testLLM(llm));
+
+  // 录音权限状态（给设置页展示）与打开 Windows 麦克风隐私设置
+  ipcMain.handle('media:status', () => { const st = getMediaStatus(); startupLog('media status ' + JSON.stringify(st)); return st; });
+  ipcMain.handle('app:openMicSettings', async () => { try { await shell.openExternal('ms-settings:privacy-microphone'); return true; } catch (e) { startupLog('openMicSettings failed: ' + (e && e.message || e)); return false; } });
 
   ipcMain.handle('meetings:list', () => storage.listMeetings());
   ipcMain.handle('meetings:get', (_e, id) => publicMeeting(storage.getMeeting(id)));
@@ -381,16 +421,29 @@ function registerIpc() {
     return true;
   });
 
-  // 通过麦克风/系统声音采集时，主进程需要处理 display-media 请求（Windows loopback 系统声音）
+  // 系统声音采集：display-media 请求只提供音频回环（Windows loopback），不提供屏幕视频。
+  // 渲染层用 getDisplayMedia({ video: false, audio: true })，避免部分机器上视频源启动失败
+  // 连带整个请求报 NotReadableError("Could not start video source")。
   try {
     electronSession.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
       try {
-        const { desktopCapturer } = require('electron');
-        const sources = await desktopCapturer.getSources({ types: ['screen'] });
-        callback({ video: sources[0], audio: 'loopback' });
-      } catch (e) { callback({}); }
+        const wantVideo = !!(request && request.videoRequested);
+        const wantAudio = !!(request && request.audioRequested);
+        startupLog('display-media request origin=' + (request && request.securityOrigin) + ' video=' + wantVideo + ' audio=' + wantAudio + ' userGesture=' + !!(request && request.userGesture));
+        if (!wantAudio) { startupLog('display-media denied: audio not requested'); callback({}); return; }
+        let videoSource = null;
+        if (wantVideo) {
+          const { desktopCapturer } = require('electron');
+          const sources = await desktopCapturer.getSources({ types: ['screen'] });
+          startupLog('display-media sources=' + sources.length + (sources[0] ? ' first=' + sources[0].id + ' / ' + sources[0].name : ''));
+          if (!sources.length) { startupLog('display-media aborted: no screen sources'); callback({}); return; }
+          videoSource = sources[0];
+        }
+        callback(videoSource ? { video: videoSource, audio: 'loopback' } : { audio: 'loopback' });
+        startupLog('display-media callback done (' + (videoSource ? 'video + ' : 'audio only, ') + 'loopback)');
+      } catch (e) { startupLog('display-media handler error ' + (e && e.stack || e)); callback({}); }
     }, { useSystemPicker: false });
-  } catch (e) { /* 非 Windows 或版本不支持时忽略 */ }
+  } catch (e) { startupLog('setDisplayMediaRequestHandler failed: ' + (e && e.stack || e)); }
 }
 
 // ---------- 生命周期 ----------
@@ -403,6 +456,8 @@ if (!gotLock) {
   app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });
   app.whenReady().then(() => {
     startupLog('ready userData=' + app.getPath('userData') + ' dataDir=' + dataDir());
+    startupLog('media access ' + JSON.stringify(getMediaStatus()));
+    setupMediaPermissions();
     try { fs.writeFileSync(path.join(app.getPath('userData'), '.yanlu-ready'), String(Date.now())); } catch (e) {}
     storage = new Storage(dataDir());
     registerIpc();
