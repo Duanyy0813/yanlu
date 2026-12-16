@@ -321,7 +321,7 @@ data/
 └─ voices.json                    声纹库 [{id, name, centroid[192], weightMs, samples, meetingId, speakerId}]
 ```
 
-**IPC 分域（25 个 ipcMain.handle，main.js:192 起）**
+**IPC 分域（25 个 ipcMain.handle，main.js:192 起；另 1 个 ipcMain.on(session:audio)）**
 
 | 域 | 通道 |
 |---|---|

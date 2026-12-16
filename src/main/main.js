@@ -65,6 +65,8 @@ function startupLogPath() {
 function startupLog(msg) {
   try { fs.appendFileSync(startupLogPath(), new Date().toISOString() + ' ' + msg + '\n'); } catch (e) {}
 }
+// v1.0.2: 清理上一次运行残留的就绪标记（避免启动器把旧标记误判为本次启动成功）。
+try { fs.unlinkSync(path.join(app.getPath('userData'), '.yanlu-ready')); } catch (e) {}
 startupLog('boot electron=' + process.versions.electron + ' packaged=' + app.isPackaged + ' execPath=' + process.execPath + ' userData=' + app.getPath('userData') + (startupInfo.fallbackUserData ? ' (fallback)' : '') + ' notes=' + JSON.stringify(startupInfo.notes));
 process.on('uncaughtException', (e) => { startupLog('uncaughtException ' + (e && e.stack || e)); });
 process.on('unhandledRejection', (e) => { startupLog('unhandledRejection ' + (e && e.stack || e)); });

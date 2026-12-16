@@ -83,6 +83,7 @@ namespace YanluLauncher
                     return 2;
                 }
                 string ud = PickUserData(exeDir);
+                string readyMarker = ud != null ? Path.Combine(ud, ".yanlu-ready") : null;
                 string extra = "";
                 foreach (string a in args) extra += " " + Quote(a);
                 string udArg = ud != null ? " --user-data-dir=" + Quote(ud) : "";
@@ -95,6 +96,10 @@ namespace YanluLauncher
                 };
                 for (int i = 0; i < attempts.Length; i++)
                 {
+                    // v1.0.2: 每次尝试前清掉上一次运行残留的 .yanlu-ready。
+                    // 否则第一次尝试失败（受限环境常见）后，会误把旧标记当成成功而直接退出。
+                    if (readyMarker != null) { try { if (File.Exists(readyMarker)) { File.Delete(readyMarker); Log("cleared stale ready marker before attempt " + (i + 1)); } } catch { } }
+                    DateTime attemptStart = DateTime.UtcNow;
                     string arguments = (udArg + attempts[i][0] + extra).Trim();
                     ProcessStartInfo psi = new ProcessStartInfo(runtime, arguments);
                     psi.UseShellExecute = false;
@@ -120,10 +125,15 @@ namespace YanluLauncher
                     if (code == 42) { Log("another instance is already running - success"); return 0; }
                     if (code == 0) { Log("runtime exited cleanly - success"); return 0; }
                     Thread.Sleep(400);
-                    if (ud != null && File.Exists(Path.Combine(ud, ".yanlu-ready")))
+                    if (readyMarker != null && File.Exists(readyMarker))
                     {
-                        Log("ready marker present after exit - success");
-                        return 0;
+                        DateTime mt = File.GetLastWriteTimeUtc(readyMarker);
+                        if (mt >= attemptStart.AddSeconds(-1))
+                        {
+                            Log("fresh ready marker present after exit - success");
+                            return 0;
+                        }
+                        Log("ignore stale ready marker from " + mt.ToString("o"));
                     }
                 }
                 Log("all attempts failed");

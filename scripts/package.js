@@ -66,8 +66,9 @@ function main() {
     const p = path.join(ROOT, 'test-fixtures', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'test-fixtures', f));
   }
   fs.mkdirSync(path.join(appDir, 'docs'), { recursive: true });
-  for (const f of ['architecture.md', 'real-meeting-test.md', 'troubleshooting.md']) { const p = path.join(ROOT, 'docs', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'docs', f)); }
+  for (const f of ['architecture.md', 'real-meeting-test.md', 'troubleshooting.md', 'RELEASE_NOTES.md']) { const p = path.join(ROOT, 'docs', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(appDir, 'docs', f)); }
   try { copyDir(path.join(ROOT, 'docs', 'screenshots'), path.join(appDir, 'docs', 'screenshots')); } catch (e) {}
+  try { copyDir(path.join(ROOT, 'docs', 'evidence'), path.join(appDir, 'docs', 'evidence')); } catch (e) {}
   try { copyDir(path.join(ROOT, 'tests'), path.join(appDir, 'tests'), (s, e) => !/^_|\.out\.txt$|\.err\.txt$|\.py$/.test(e.name)); } catch (e) {}
   try { copyDir(path.join(ROOT, 'test-fixtures', 'real'), path.join(appDir, 'test-fixtures', 'real'), (s, e) => !e.name.startsWith('_') && !e.name.endsWith('.flac')); } catch (e) {}
   try { copyDir(path.join(ROOT, 'test-fixtures', 'e2e-out'), path.join(appDir, 'test-fixtures', 'e2e-out')); } catch (e) {}
@@ -94,7 +95,25 @@ function main() {
 
   // 5) 便携版启动脚本 + 说明
   fs.writeFileSync(path.join(DEST, '启动言录.bat'), '@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0言录.exe"\r\n');
-  fs.writeFileSync(path.join(DEST, '使用说明.txt'), ['言录 1.0.1 便携版（启动修复版）', '', '1. 双击「言录.exe」或「启动言录.bat」即可运行，无需安装。', '   v1.0.1 起：言录.exe 是原生启动器，言录-runtime.exe 才是 Electron 运行时，请保持整个目录完整。', '2. 也可双击「安装言录.bat」：复制到 %LOCALAPPDATA%\\Programs\\言录 并创建桌面快捷方式。', '3. 首次启动会加载本地语音模型（约 3-5 秒），之后可开始录音。', '4. 会议数据保存在：%APPDATA%\\言录\\data（会议 json、可选音频 wav、导出文件）；若该位置不可写，会自动回退到程序目录的 user-data\\data。', '5. 云端纪要需在「设置」中填写 DeepSeek（或任意 OpenAI 兼容服务）API Key；不填则使用本地抽取式纪要。', '6. 模型与语音识别全部在本机运行。', '', '启动失败时：先看同目录 yanlu-launcher.log 与 user-data\\yanlu.log（或 %APPDATA%\\言录\\yanlu.log），', '并阅读 resources\\app\\docs\\troubleshooting.md（启动与故障排查）。', '', '详细说明见 RELEASE_NOTES.md；完整方案见 docs\\architecture.md 与 README.md。'].join('\r\n'));
+  const pkgVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  fs.writeFileSync(path.join(DEST, '使用说明.txt'), [
+    '言录 ' + pkgVersion + ' 便携版（Windows x64，免安装）', '',
+    '【第一次运行请先看这里】若双击 言录.exe 后出现蓝色窗口：',
+    '  ·「Windows 已保护你的电脑」→ 点「更多信息」→「仍要运行」；',
+    '  ·「目前无法访问 Microsoft Defender SmartScreen」→ 点「运行」（不要点「不运行」）。',
+    '  这是因为 exe 未做代码签名、且本机暂时连不上微软的 SmartScreen 服务；点「运行」后约 2 秒进入主界面。',
+    '  截图与说明：resources\\app\\docs\\screenshots\\10-smartscreen.png、docs\\troubleshooting.md', '',
+    '1. 双击「言录.exe」或「启动言录.bat」即可运行，无需安装。',
+    '   言录.exe 是原生启动器（约 9 KB），言录-runtime.exe 才是 Electron 运行时（225 MB）；请保持整个目录完整。',
+    '2. 也可双击「安装言录.bat」：复制到 %LOCALAPPDATA%\\Programs\\言录 并创建桌面快捷方式。',
+    '3. 首次启动会加载本地语音模型（约 3-5 秒），之后可开始录音。',
+    '4. 会议数据保存在：%APPDATA%\\言录\\data（会议 json、可选音频 wav、导出文件）；若该位置不可写，会自动回退到程序目录的 user-data\\data。',
+    '5. 云端纪要需在「设置」中填写 DeepSeek（或任意 OpenAI 兼容服务）API Key；不填则使用本地抽取式纪要。',
+    '6. 模型与语音识别全部在本机运行。', '',
+    '启动失败时：先看同目录 yanlu-launcher.log 与 user-data\\yanlu.log（或 %APPDATA%\\言录\\yanlu.log），',
+    '并阅读 resources\\app\\docs\\troubleshooting.md（启动与故障排查）。', '',
+    '详细说明见 RELEASE_NOTES.md；完整方案见 docs\\architecture.md 与 README.md。'
+  ].join('\r\n'));
   // 6) 一键安装脚本（复制到 %LOCALAPPDATA%\Programs\言录 并创建桌面快捷方式）
   const inst = [
     '@echo off', 'chcp 65001 >nul', 'setlocal',

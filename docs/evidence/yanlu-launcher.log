@@ -1,0 +1,11 @@
+2026-12-16 20:09:21 launcher start; exeDir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\; userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data; args=
+2026-12-16 20:09:21 attempt 1 started pid=16488 args=--user-data-dir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data
+2026-12-16 20:09:21 attempt 1 exited code=-2147483645 after 250ms
+2026-12-16 20:09:21 attempt 2 started pid=11932 args=--user-data-dir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data --no-sandbox
+2026-12-16 20:09:30 attempt 2 alive after 8000ms - treating as success
+2026-12-16 20:10:13 launcher start; exeDir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\; userData=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data; args=
+2026-12-16 20:10:13 cleared stale ready marker before attempt 1
+2026-12-16 20:10:13 attempt 1 started pid=34772 args=--user-data-dir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data
+2026-12-16 20:10:14 attempt 1 exited code=-2147483645 after 250ms
+2026-12-16 20:10:14 attempt 2 started pid=15732 args=--user-data-dir=C:\Users\Administrator\Documents\deepseek-harness\default-workspace\yanlu\release\言录-win-x64\user-data --no-sandbox
+2026-12-16 20:10:22 attempt 2 alive after 8000ms - treating as success
